@@ -4,7 +4,7 @@
 //
 // Sections: 1 configuration, 2 DOM references, 3 tuning display (needle, LEDs, status;
 // receives finished readings only and never influences detection), 4 detection and
-// filtering, 5 microphone control, 6 theme, 7 wiring.
+// filtering, 5 microphone control, 6 theme, 7a reference tone mode, 7 wiring.
 import { frequencyToNote, centsBetween, median, rms, midiToFrequency } from "./pitch-math.js";
 import { createToneGenerator } from "./tone.js";
 import { PitchDetector } from "./vendor/pitchy.js";
@@ -294,6 +294,7 @@ function setStatus(text, isError = false) {
 let mode = "tuner";        // "tuner" | "tone": the microphone only runs in "tuner"
 let audio = null;          // { ctx, stream, source, analyser, buffer, detector }
 let starting = false;
+let startToken = 0;        // identifies the live start() request; stop() invalidates pending ones
 let rafId = 0;
 let lastFrame = -Infinity;
 let lastValidAt = -Infinity;
@@ -390,6 +391,7 @@ function describeMicSettings(track) {
 async function start() {
   if (audio || starting) return;
   starting = true;
+  const token = ++startToken;
   setMicButton("starting");
   setStatus("Requesting microphone access…");
 
@@ -407,7 +409,7 @@ async function start() {
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
     });
     await resumed;
-    if (mode !== "tuner") throw Object.assign(new Error("cancelled"), { name: "Cancelled" });   // user left Tuner while the permission prompt was open
+    if (token !== startToken) throw Object.assign(new Error("cancelled"), { name: "Cancelled" });   // stop() ran while the permission prompt was open
 
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
@@ -437,18 +439,20 @@ async function start() {
   } catch (e) {
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (ctx) ctx.close().catch(() => {});
+    if (token !== startToken) return;   // cancelled: resources released above; UI already reflects stop()
     audio = null;
     setMicButton("off");
-    if (e.name === "Cancelled") setStatus(mode === "tone" ? TONE_HINT : "Stopped.");
-    else setStatus(e.name === "Unsupported"
+    setStatus(e.name === "Unsupported"
       ? "Microphone access is not available here. Open this page over HTTPS or on localhost in a current browser."
       : micErrorMessage(e), true);
   } finally {
-    starting = false;
+    if (token === startToken) starting = false;
   }
 }
 
 function stop(message = "Stopped.") {
+  startToken++;           // invalidates any start() still waiting for the permission prompt
+  starting = false;
   cancelAnimationFrame(rafId);
   if (audio) {
     const { ctx, stream, source, analyser } = audio;
