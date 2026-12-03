@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="app">
+  <div class="app" data-mode="tuner">
     <header class="topbar">
       <h1 class="brand">Guitar Tuner</h1>
       <fieldset class="seg theme-switch">
@@ -26,8 +26,14 @@
       </fieldset>
     </header>
 
+    <fieldset class="seg mode-switch">
+      <legend class="sr-only">Mode</legend>
+      <label><input type="radio" name="mode" value="tuner" checked><span>Tuner</span></label>
+      <label><input type="radio" name="mode" value="tone"><span>Reference tone</span></label>
+    </fieldset>
+
     <main>
-      <section class="tuner" id="tuner" data-state="off" aria-label="Tuner">
+      <section class="tuner tuner-only" id="tuner" data-state="off" aria-label="Tuner">
         <div class="leds" aria-hidden="true">
           <div class="led-wrap"><span class="led led-red" id="led-low"></span><span class="led-label">FLAT</span></div>
           <div class="led-wrap"><span class="led led-green" id="led-ok"></span><span class="led-label">IN TUNE</span></div>
@@ -60,7 +66,7 @@
       </section>
 
       <section class="controls" aria-label="Controls">
-        <button id="mic-toggle" class="mic-btn" type="button" data-mode="off">
+        <button id="mic-toggle" class="mic-btn tuner-only" type="button" data-mode="off">
           <svg class="mic-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
             <path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.9V20H9.5a1 1 0 1 0 0 2h5a1 1 0 1 0 0-2H13v-2.6a6 6 0 0 0 5-5.9z"/>
           </svg>
@@ -74,7 +80,7 @@
           <label><input type="radio" name="a4" value="432"><span>432 Hz</span></label>
         </fieldset>
 
-        <div class="level-wrap">
+        <div class="level-wrap tuner-only">
           <span class="level-label" id="level-label">Input level</span>
           <div id="level-bar" class="level" role="meter" aria-labelledby="level-label" aria-valuemin="-80" aria-valuemax="0" aria-valuenow="-80">
             <div id="level-fill" class="level-fill"></div>
@@ -83,9 +89,20 @@
         </div>
       </section>
 
+      <section class="tone-panel tone-only" id="tone-panel" aria-label="Reference tone">
+        <div class="strings" id="strings" role="group" aria-label="Guitar strings"></div>
+        <div class="tone-controls">
+          <div class="volume">
+            <label for="volume" class="volume-label">Volume <output id="volume-out" for="volume">30%</output></label>
+            <input id="volume" type="range" min="0" max="100" step="1" value="30">
+          </div>
+          <button id="tone-stop" class="stop-btn" type="button" disabled>Stop tone</button>
+        </div>
+      </section>
+
       <p id="status" class="msg" role="status" aria-live="polite">Stopped.</p>
 
-      <details class="diag">
+      <details class="diag tuner-only">
         <summary>Diagnostics</summary>
         <dl class="details">
           <dt>Clarity</dt><dd id="clarity">&ndash;</dd>
@@ -96,7 +113,8 @@
         </dl>
       </details>
 
-      <p class="hint">Audio is analysed locally in your browser. Nothing is recorded, played back or sent anywhere.</p>
+      <p class="hint tuner-only">Audio is analysed locally in your browser. Nothing is recorded, played back or sent anywhere.</p>
+      <p class="hint tone-only">Reference tones are generated in your browser. The microphone is off in this mode.</p>
     </main>
   </div>
   <script type="module" src="script.js"></script>
