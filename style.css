@@ -1,0 +1,44 @@
+/* Minimal functional styling for the pitch detection prototype (not the final design). */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #14171c;
+  color: #f1f3f5;
+}
+main { max-width: 34rem; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 1.3rem; margin: 0 0 0.5rem; }
+.tag { font-size: 0.75rem; font-weight: normal; color: #aeb6bf; }
+
+#status { min-height: 2.6em; margin: 0.5rem 0; padding: 0.5rem 0.75rem; background: #232831; border-radius: 6px; }
+#status.error { background: #5a1f27; color: #ffd9dd; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+button {
+  font: inherit; font-weight: 600; min-width: 6rem; min-height: 2.75rem;
+  padding: 0.4rem 1.2rem; border: 0; border-radius: 6px;
+  background: #3b82f6; color: #fff; cursor: pointer;
+}
+button:disabled { background: #3a404a; color: #8a929c; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 3px solid #ffd43b; outline-offset: 2px; }
+fieldset { margin: 0; padding: 0.3rem 0.75rem; border: 1px solid #4a525d; border-radius: 6px; }
+legend { font-size: 0.8rem; color: #aeb6bf; }
+fieldset label { margin-right: 0.8rem; white-space: nowrap; }
+
+.readout { text-align: center; margin: 1.2rem 0; }
+.note { font-size: clamp(4rem, 22vw, 7rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.cents { font-size: clamp(1.8rem, 8vw, 2.6rem); font-variant-numeric: tabular-nums; margin-top: 0.3rem; }
+.unit { font-size: 1rem; color: #aeb6bf; }
+
+.details { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem; margin: 0; font-variant-numeric: tabular-nums; }
+.details dt { color: #aeb6bf; }
+.details dd { margin: 0; word-break: break-word; }
+meter { width: 8rem; vertical-align: middle; margin-left: 0.5rem; }
+.hint { color: #aeb6bf; font-size: 0.8rem; margin-top: 1.5rem; }
+
+@media (max-width: 420px) {
+  main { padding: 0.75rem; }
+  .details { grid-template-columns: 1fr; gap: 0; }
+  .details dd { margin-bottom: 0.5rem; }
+}

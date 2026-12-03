@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guitar Tuner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Guitar Tuner <span class="tag">pitch detection prototype</span></h1>
+
+    <p id="status" role="status" aria-live="polite">Stopped.</p>
+
+    <div class="controls">
+      <button id="start" type="button">Start</button>
+      <button id="stop" type="button" disabled>Stop</button>
+      <fieldset>
+        <legend>A4 reference</legend>
+        <label><input type="radio" name="a4" value="440" checked> 440 Hz</label>
+        <label><input type="radio" name="a4" value="432"> 432 Hz</label>
+      </fieldset>
+    </div>
+
+    <section class="readout" aria-label="Detected pitch">
+      <div class="note" id="note">&ndash;</div>
+      <div class="cents"><span id="cents">&ndash;</span> <span class="unit">cents</span></div>
+    </section>
+
+    <dl class="details">
+      <dt>Frequency</dt><dd><span id="freq">&ndash;</span> Hz</dd>
+      <dt>Target note frequency</dt><dd><span id="target">&ndash;</span> Hz</dd>
+      <dt>Clarity</dt><dd id="clarity">&ndash;</dd>
+      <dt>Signal level</dt>
+      <dd><span id="level">&ndash;</span> dBFS <meter id="meter" min="-80" max="0" value="-80" aria-label="Signal level"></meter></dd>
+      <dt>Raw detector output</dt><dd id="raw">&ndash;</dd>
+      <dt>Audio</dt><dd id="audio">&ndash;</dd>
+      <dt>Microphone settings</dt><dd id="mic">&ndash;</dd>
+    </dl>
+
+    <p class="hint">Audio is analysed locally in your browser. Nothing is recorded, played back or sent anywhere.</p>
+  </main>
+  <script type="module" src="script.js"></script>
+</body>
+</html>
