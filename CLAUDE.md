@@ -108,3 +108,15 @@ Not part of the initial MVP:
 
 Implement at least one approved stretch feature separately
 after the core application is working.
+
+## Development Efficiency
+
+- Keep implementation plans concise and focused.
+- Prioritize working features over unnecessary optimization.
+- Keep testing proportional to the complexity and risk of the task.
+- Avoid extensive parameter sweeps, synthetic benchmarks and
+  optimization studies unless explicitly requested.
+- Prefer practical user testing for visual and UX changes.
+- Read only relevant file sections using offset and limit.
+- Avoid repeatedly reading entire unchanged files.
+- Keep implementation reports concise.

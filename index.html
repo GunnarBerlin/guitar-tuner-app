@@ -1,45 +1,104 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="stage">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e0f11">
   <title>Guitar Tuner</title>
+  <script>
+    /* Apply the saved theme before first paint to avoid a flash. Falls back to Stage. */
+    try {
+      var t = localStorage.getItem("guitarTuner.theme");
+      document.documentElement.dataset.theme = (t === "studio" || t === "stage") ? t : "stage";
+    } catch (e) { document.documentElement.dataset.theme = "stage"; }
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main>
-    <h1>Guitar Tuner <span class="tag">pitch detection prototype</span></h1>
-
-    <p id="status" role="status" aria-live="polite">Stopped.</p>
-
-    <div class="controls">
-      <button id="start" type="button">Start</button>
-      <button id="stop" type="button" disabled>Stop</button>
-      <fieldset>
-        <legend>A4 reference</legend>
-        <label><input type="radio" name="a4" value="440" checked> 440 Hz</label>
-        <label><input type="radio" name="a4" value="432"> 432 Hz</label>
+  <div class="app">
+    <header class="topbar">
+      <h1 class="brand">Guitar Tuner</h1>
+      <fieldset class="seg theme-switch">
+        <legend class="sr-only">Theme</legend>
+        <!-- A third "Unicorn" theme is reserved as a future stretch feature (not implemented). -->
+        <label><input type="radio" name="theme" value="stage" checked><span>Stage</span></label>
+        <label><input type="radio" name="theme" value="studio"><span>Studio</span></label>
       </fieldset>
-    </div>
+    </header>
 
-    <section class="readout" aria-label="Detected pitch">
-      <div class="note" id="note">&ndash;</div>
-      <div class="cents"><span id="cents">&ndash;</span> <span class="unit">cents</span></div>
-    </section>
+    <main>
+      <section class="tuner" id="tuner" data-state="off" aria-label="Tuner">
+        <div class="leds" aria-hidden="true">
+          <div class="led-wrap"><span class="led led-red" id="led-low"></span><span class="led-label">FLAT</span></div>
+          <div class="led-wrap"><span class="led led-green" id="led-ok"></span><span class="led-label">IN TUNE</span></div>
+          <div class="led-wrap"><span class="led led-red" id="led-high"></span><span class="led-label">SHARP</span></div>
+        </div>
 
-    <dl class="details">
-      <dt>Frequency</dt><dd><span id="freq">&ndash;</span> Hz</dd>
-      <dt>Target note frequency</dt><dd><span id="target">&ndash;</span> Hz</dd>
-      <dt>Clarity</dt><dd id="clarity">&ndash;</dd>
-      <dt>Signal level</dt>
-      <dd><span id="level">&ndash;</span> dBFS <meter id="meter" min="-80" max="0" value="-80" aria-label="Signal level"></meter></dd>
-      <dt>Raw detector output</dt><dd id="raw">&ndash;</dd>
-      <dt>Audio</dt><dd id="audio">&ndash;</dd>
-      <dt>Microphone settings</dt><dd id="mic">&ndash;</dd>
-    </dl>
+        <div class="display">
+          <div class="gauge-face">
+            <svg id="gauge" viewBox="8 16 384 238" aria-hidden="true" focusable="false"></svg>
+            <div class="glass" aria-hidden="true"></div>
+          </div>
+        </div>
 
-    <p class="hint">Audio is analysed locally in your browser. Nothing is recorded, played back or sent anywhere.</p>
-  </main>
+        <div class="readout">
+          <div id="chip" class="chip" data-state="off" role="status" aria-live="polite">MIC OFF</div>
+          <div class="note-row" aria-label="Detected note">
+            <span id="note" class="note">&ndash;</span><span id="octave" class="octave"></span>
+          </div>
+          <div class="metrics">
+            <div class="metric">
+              <span class="metric-value"><span id="cents">&ndash;</span></span>
+              <span class="metric-label">cents</span>
+            </div>
+            <div class="metric">
+              <span class="metric-value"><span id="freq">&ndash;</span> <span class="unit">Hz</span></span>
+              <span class="metric-label">target <span id="target">&ndash;</span> Hz</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="controls" aria-label="Controls">
+        <button id="mic-toggle" class="mic-btn" type="button" data-mode="off">
+          <svg class="mic-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.9V20H9.5a1 1 0 1 0 0 2h5a1 1 0 1 0 0-2H13v-2.6a6 6 0 0 0 5-5.9z"/>
+          </svg>
+          <span id="mic-label">Start microphone</span>
+          <span class="live-dot" aria-hidden="true"></span>
+        </button>
+
+        <fieldset class="seg a4">
+          <legend>A4 reference</legend>
+          <label><input type="radio" name="a4" value="440" checked><span>440 Hz</span></label>
+          <label><input type="radio" name="a4" value="432"><span>432 Hz</span></label>
+        </fieldset>
+
+        <div class="level-wrap">
+          <span class="level-label" id="level-label">Input level</span>
+          <div id="level-bar" class="level" role="meter" aria-labelledby="level-label" aria-valuemin="-80" aria-valuemax="0" aria-valuenow="-80">
+            <div id="level-fill" class="level-fill"></div>
+            <div id="level-gate" class="level-gate" title="Noise gate"></div>
+          </div>
+        </div>
+      </section>
+
+      <p id="status" class="msg" role="status" aria-live="polite">Stopped.</p>
+
+      <details class="diag">
+        <summary>Diagnostics</summary>
+        <dl class="details">
+          <dt>Clarity</dt><dd id="clarity">&ndash;</dd>
+          <dt>Signal level</dt><dd><span id="level">&ndash;</span> dBFS</dd>
+          <dt>Raw detector output</dt><dd id="raw">&ndash;</dd>
+          <dt>Audio</dt><dd id="audio">&ndash;</dd>
+          <dt>Microphone settings</dt><dd id="mic">&ndash;</dd>
+        </dl>
+      </details>
+
+      <p class="hint">Audio is analysed locally in your browser. Nothing is recorded, played back or sent anywhere.</p>
+    </main>
+  </div>
   <script type="module" src="script.js"></script>
 </body>
 </html>
