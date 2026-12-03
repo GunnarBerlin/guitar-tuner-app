@@ -26,13 +26,21 @@
       </fieldset>
     </header>
 
+    <div class="sticky-bar" id="sticky-bar">
     <fieldset class="seg mode-switch">
       <legend class="sr-only">Mode</legend>
       <label><input type="radio" name="mode" value="tuner" checked><span>Tuner</span></label>
       <label><input type="radio" name="mode" value="tone"><span>Reference tone</span></label>
     </fieldset>
+    <div id="mic-slot" class="mic-slot"></div>
+    </div>
 
     <main>
+      <div class="tuning">
+        <label for="preset" class="tuning-label">Tuning</label>
+        <select id="preset" class="tuning-select"></select>
+      </div>
+
       <section class="tuner tuner-only" id="tuner" data-state="off" aria-label="Tuner">
         <div class="leds" aria-hidden="true">
           <div class="led-wrap"><span class="led led-red" id="led-low"></span><span class="led-label">FLAT</span></div>
@@ -62,6 +70,7 @@
               <span class="metric-label">target <span id="target">&ndash;</span> Hz</span>
             </div>
           </div>
+          <ul class="targets" id="targets" aria-label="Target notes, lowest to highest string"></ul>
         </div>
       </section>
 
@@ -99,6 +108,27 @@
           <button id="tone-stop" class="stop-btn" type="button" disabled>Stop tone</button>
         </div>
       </section>
+
+      <details class="manage" id="manage">
+        <summary>Custom tunings</summary>
+        <div class="manage-body">
+          <p id="custom-empty" class="manage-empty">No custom tunings yet. Create your own below.</p>
+          <ul id="custom-list" class="custom-list"></ul>
+          <form id="preset-form" class="preset-form" novalidate>
+            <h2 id="form-title" class="form-title">New custom tuning</h2>
+            <label class="field" for="preset-name">Name</label>
+            <input id="preset-name" type="text" maxlength="24" autocomplete="off" placeholder="e.g. My DADGAD">
+            <div class="field">Notes, lowest to highest string</div>
+            <div class="note-grid" id="note-grid"></div>
+            <p class="manage-note">Pitch range per string is limited to two semitones above standard tuning. This is a conservative app limit, not a guarantee for your guitar's string tension.</p>
+            <p id="form-error" class="form-error" role="alert"></p>
+            <div class="form-actions">
+              <button type="submit" id="form-save" class="mgr-btn primary">Save tuning</button>
+              <button type="button" id="form-cancel" class="mgr-btn" hidden>Cancel</button>
+            </div>
+          </form>
+        </div>
+      </details>
 
       <p id="status" class="msg" role="status" aria-live="polite">Stopped.</p>
 

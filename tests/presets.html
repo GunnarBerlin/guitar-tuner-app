@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Running - presets self-test</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 1rem; }
+    table { border-collapse: collapse; font-size: 0.85rem; }
+    th, td { border: 1px solid #bbb; padding: 2px 8px; text-align: left; }
+    .pass { color: #0a6b0a; } .fail { color: #b00020; font-weight: bold; }
+    #summary { font-size: 1.2rem; font-weight: bold; margin: 0.5rem 0; }
+  </style>
+</head>
+<body>
+  <h1>presets self-test</h1>
+  <p>Tests for <code>../presets.js</code> (no audio). Uses a throw-away localStorage key space it restores afterwards.</p>
+  <div id="summary">Running...</div>
+  <table><thead><tr><th>#</th><th>Result</th><th>Test</th><th>Expected</th><th>Actual</th></tr></thead><tbody id="rows"></tbody></table>
+  <script type="module">
+    import { midiToFrequency, centsBetween } from "../pitch-math.js";
+    import {
+      BUILT_IN_PRESETS, KEYS, noteLabel, validatePreset, sanitizeCustomPresets, loadSettings, pickTargetIndex,
+    } from "../presets.js";
+
+    const results = [];
+    const equal = (name, actual, expected) => results.push({ name, pass: JSON.stringify(actual) === JSON.stringify(expected), expected: JSON.stringify(expected), actual: JSON.stringify(actual) });
+
+    // built-in presets (expected labels written out independently)
+    const EXPECT = {
+      standard: "E2 A2 D3 G3 B3 E4", dropd: "D2 A2 D3 G3 B3 E4",
+      opene: "E2 B2 E3 G#3 B3 E4", openg: "D2 G2 D3 G3 Bb3 D4",
+    };
+    equal("four built-in presets", BUILT_IN_PRESETS.map((p) => p.id), Object.keys(EXPECT));
+    for (const p of BUILT_IN_PRESETS) {
+      equal(p.id + " labels", p.midi.map(noteLabel).join(" "), EXPECT[p.id]);
+      equal(p.id + " is valid under the range limits", validatePreset(p.name, p.midi, []).ok, true);
+    }
+    equal("Standard E2 at 440 Hz", +midiToFrequency(40, 440).toFixed(3), 82.407);
+    equal("Standard E2 at 432 Hz", +midiToFrequency(40, 432).toFixed(3), 80.909);
+
+    // validation
+    const std = [40, 45, 50, 55, 59, 64];
+    const all = BUILT_IN_PRESETS;
+    equal("valid custom", validatePreset("My tuning", std, all).ok, true);
+    equal("max pitch +2 semitones ok", validatePreset("X", [42, 47, 52, 57, 61, 66], all).ok, true);
+    equal("+3 semitones on low E rejected", validatePreset("X", [43, 47, 52, 57, 61, 66], all).ok, false);
+    equal("+3 semitones on high E rejected", validatePreset("X", [40, 45, 50, 55, 59, 67], all).ok, false);
+    equal("below C2 rejected", validatePreset("X", [35, 45, 50, 55, 59, 64], all).ok, false);
+    equal("descending rejected", validatePreset("X", [45, 40, 50, 55, 59, 64], all).ok, false);
+    equal("empty name rejected", validatePreset("", std, all).ok, false);
+    equal("blank name rejected", validatePreset("   ", std, all).ok, false);
+    equal("overlong name rejected", validatePreset("x".repeat(25), std, all).ok, false);
+    equal("duplicate of built-in rejected (case-insensitive)", validatePreset("standard", std, all).ok, false);
+    equal("same name allowed when editing itself", validatePreset("Mine", std, [{ id: "c_1", name: "Mine", midi: std }], "c_1").ok, true);
+    equal("five notes rejected", validatePreset("X", std.slice(0, 5), all).ok, false);
+    equal("non-integer rejected", validatePreset("X", [40, 45, 50, 55, 59, 64.5], all).ok, false);
+    equal("NaN rejected", validatePreset("X", [40, 45, 50, 55, 59, NaN], all).ok, false);
+
+    // sanitize
+    const good = { id: "c_abc", name: "Good", midi: std };
+    equal("garbage input -> []", [null, "x", 5, {}, undefined].map((r) => sanitizeCustomPresets(r)), [[], [], [], [], []]);
+    equal("bad entries dropped, good kept", sanitizeCustomPresets([good, null, { id: "c_b", name: "", midi: std }, { id: "c_c", name: "N", midi: [1, 2] }, { id: "bad id", name: "N", midi: std }, { id: "standard", name: "Z", midi: std }]).map((p) => p.id), ["c_abc"]);
+    equal("built-in name collision dropped", sanitizeCustomPresets([{ id: "c_z", name: "Drop D", midi: std }]), []);
+
+    // preset-relative target and deviation (Drop D low string = D2, MIDI 38)
+    const dropD = BUILT_IN_PRESETS[1].midi;
+    const dev = (midi, a4 = 440, list = dropD, off = 0) => {
+      const f = midiToFrequency(midi, a4) * Math.pow(2, off / 1200);
+      const i = pickTargetIndex(f, list, a4);
+      return [i, Math.round(centsBetween(f, midiToFrequency(list[i], a4)) * 100) / 100];
+    };
+    equal("Drop D, E2 played -> string 0, +200", dev(40), [0, 200]);
+    equal("Drop D, D#2 played -> string 0, +100", dev(39), [0, 100]);
+    equal("Drop D, D2+25 -> +25", dev(38, 440, dropD, 25), [0, 25]);
+    equal("Drop D, D2+10 -> +10", dev(38, 440, dropD, 10), [0, 10]);
+    equal("Drop D, D2 -> 0", dev(38), [0, 0]);
+    equal("Drop D at A4=432, D2 -> 0", dev(38, 432), [0, 0]);
+    equal("Standard, D2 played vs E2 target -> -200", dev(38, 440, BUILT_IN_PRESETS[0].midi), [0, -200]);
+    equal("Open G Minor, A3 played -> Bb3 (string 4), -100", dev(57, 440, BUILT_IN_PRESETS[3].midi), [4, -100]);
+    equal("identical custom notes -> lowest index", pickTargetIndex(110, [45, 45, 50, 55, 59, 64], 440), 0);
+    equal("invalid frequency -> -1", pickTargetIndex(0, dropD, 440), -1);
+
+    // loadSettings with stored garbage / edge values (restores original storage)
+    const saved = Object.values(KEYS).map((k) => [k, localStorage.getItem(k)]);
+    const set = (o) => { Object.values(KEYS).forEach((k) => localStorage.removeItem(k)); for (const [k, v] of Object.entries(o)) localStorage.setItem(KEYS[k], v); return loadSettings(); };
+    let s = set({});
+    equal("defaults", [s.presetId, s.a4, s.volume, s.custom.length], ["standard", 440, 30, 0]);
+    s = set({ volume: "0", a4: "432", preset: "dropd" });
+    equal("volume 0 restored; 432; preset", [s.volume, s.a4, s.presetId], [0, 432, "dropd"]);
+    s = set({ volume: "250" }); equal("volume clamped", s.volume, 100);
+    s = set({ volume: "abc", a4: "500", preset: "nope", customPresets: "{not json" });
+    equal("invalid values fall back", [s.volume, s.a4, s.presetId, s.custom.length], [30, 440, "standard", 0]);
+    s = set({ customPresets: JSON.stringify([good]), preset: "c_abc" });
+    equal("custom preset restored and selected", [s.custom.length, s.presetId], [1, "c_abc"]);
+    s = set({ customPresets: JSON.stringify([good]), preset: "c_gone" });
+    equal("missing selected preset falls back", s.presetId, "standard");
+    Object.values(KEYS).forEach((k) => localStorage.removeItem(k));
+    for (const [k, v] of saved) if (v !== null) localStorage.setItem(k, v);
+
+    // render
+    const failed = results.filter((r) => !r.pass).length;
+    document.title = (failed ? "FAIL" : "PASS") + " - presets self-test";
+    document.getElementById("summary").textContent = failed ? `${failed} of ${results.length} FAILED` : `All ${results.length} tests passed`;
+    document.getElementById("rows").innerHTML = results.map((r, i) =>
+      `<tr><td>${i + 1}</td><td class="${r.pass ? "pass" : "fail"}">${r.pass ? "PASS" : "FAIL"}</td><td>${r.name}</td><td>${r.expected}</td><td>${r.actual}</td></tr>`).join("");
+  </script>
+</body>
+</html>

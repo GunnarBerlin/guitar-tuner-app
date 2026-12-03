@@ -20,7 +20,7 @@ export function createToneGenerator(initialVolume = 0.3) {
 
   function ensure() {
     if (ctx) return;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const AudioCtx = window.AudioContext || window["webkitAudioContext"];
     ctx = new AudioCtx();
     master = ctx.createGain();
     master.gain.value = gainFor(volume);

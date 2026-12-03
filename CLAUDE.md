@@ -97,17 +97,39 @@ Do not store audio recordings or sensitive information.
 - Do not implement unrelated features without approval
 - Explain proposed changes before implementation
 
+## Version 1.0 Status
+
+All core features above are implemented.
+
+Completed stretch feature:
+
+- Stage/Studio theme switch (dark "Stage" default, light "Studio").
+  The choice is saved in localStorage (`guitarTuner.theme`) and
+  applied before first paint to avoid a flash.
+
+## File Structure
+
+- `index.html` – page markup and early theme application
+- `style.css` – styling for both themes, responsive at 1280px and 375px
+- `script.js` – main module: UI wiring, microphone control,
+  pitch filtering, needle display, theme, tone mode, preset UI
+- `pitch-math.js` – pure helpers for note, frequency and cents maths
+- `presets.js` – built-in and custom presets, validation,
+  localStorage persistence (no DOM, no audio)
+- `tone.js` – reference tone generator (sine oscillator, fade and
+  volume GainNodes)
+- `vendor/` – pinned local copies of Pitchy 4.1.0 and fft.js 4.0.4
+  (MIT, licences and sources documented in `vendor/README.md`)
+- `tests/` – browser test pages (accuracy, presets, selftest,
+  vendor check), run through the local web server
+
 ## Future Extensions
 
-Not part of the initial MVP:
+Not part of version 1.0:
 
 - Creative Tuning Generator
 - Tuning preset import and export
 - Favourite presets
-- Light and dark themes
-
-Implement at least one approved stretch feature separately
-after the core application is working.
 
 ## Development Efficiency
 

@@ -4,9 +4,13 @@
 //
 // Sections: 1 configuration, 2 DOM references, 3 tuning display (needle, LEDs, status;
 // receives finished readings only and never influences detection), 4 detection and
-// filtering, 5 microphone control, 6 theme, 7a reference tone mode, 7 wiring.
+// filtering, 5 microphone control, 6 theme, 7a reference tone mode, 8 tuning presets, 7 wiring.
 import { frequencyToNote, centsBetween, median, rms, midiToFrequency } from "./pitch-math.js";
 import { createToneGenerator } from "./tone.js";
+import {
+  BUILT_IN_PRESETS, MIDI_MIN, MIDI_MAX, MAX_CUSTOM, pickTargetIndex, noteLabel, validatePreset, newPresetId, loadSettings,
+  saveCustomPresets, savePresetId, saveA4, saveVolume,
+} from "./presets.js";
 import { PitchDetector } from "./vendor/pitchy.js";
 
 // ---- 1. configuration (validated with a real guitar; do not change casually) ----
@@ -30,7 +34,7 @@ const DIAL = { cx: 200, cy: 230, rangeCents: 50 };
 // 20..50 cents. Ticks, zones, labels and needle all go through centsToDeg().
 const SCALE = [[0, 0], [10, 27.6], [20, 43.2], [50, 60]];
 const IN_TUNE_CENTS = 5;       // |cents| <= 5 is "in tune"
-const LED_LIMIT_CENTS = 15;    // red LEDs cover 5 < |cents| <= 15, green covers |cents| <= 5
+const LED_LIMIT_CENTS = 15;    // dial markings only (red band edge); LEDs have no outer limit
 // Needle motion: critically damped (no overshoot). The smoothing time shrinks as the needle
 // is further from its target, so big moves are quick and small moves stay calm.
 const NEEDLE = { fastS: 0.07, slowS: 0.22, farDeg: 12, nearDeg: 1.5, deadbandDeg: 0.5 };
@@ -208,12 +212,13 @@ let ledLitAt = 0;           // when it was lit
 let ledDesired = null;      // what the current reading asks for
 let ledDesiredSince = 0;    // when the request last changed
 let ledTimer = 0;
+let ledOutside = false;     // the current reading is outside the in-tune range: green must not linger
 
 function ledStateFor(c) {   // c = displayed cents, or null for no signal
   if (c === null) return null;
-  if (c >= -LED_LIMIT_CENTS && c < -IN_TUNE_CENTS) return "low";
+  if (c < -IN_TUNE_CENTS) return "low";
   if (c >= -IN_TUNE_CENTS && c <= IN_TUNE_CENTS) return "ok";
-  if (c > IN_TUNE_CENTS && c <= LED_LIMIT_CENTS) return "high";
+  if (c > IN_TUNE_CENTS) return "high";
   return null;
 }
 function paintLeds() {
@@ -228,7 +233,7 @@ function updateLeds() {
   if (ledDesired === ledLit) return;
   const now = performance.now();
   let wait = 0;
-  if (ledLit !== null) {
+  if (ledLit !== null && !(ledLit === "ok" && ledOutside)) {
     wait = ledLitAt + LED.minOnMs - now;                                          // minimum on-time
     if (ledDesired === null) wait = Math.max(wait, ledDesiredSince + LED.afterglowMs - now);   // afterglow
   }
@@ -242,6 +247,7 @@ function updateLeds() {
 }
 function setLeds(c) {
   const wanted = ledStateFor(c);
+  ledOutside = c !== null && Math.abs(c) > IN_TUNE_CENTS;
   if (wanted !== ledDesired) { ledDesired = wanted; ledDesiredSince = performance.now(); }
   updateLeds();
 }
@@ -257,10 +263,11 @@ function showReading(n, f, clarity) {
   el.octave.textContent = n.octave;
   el.cents.textContent = c === 0 ? "0.0" : (c > 0 ? "+" : "") + c.toFixed(1);   // never "-0.0"
   el.freq.textContent = f.toFixed(2);
-  el.target.textContent = n.targetFreq.toFixed(2);
+  el.target.textContent = stringLabel(n.targetIdx) + " · " + n.targetFreq.toFixed(2);
   el.clarity.textContent = clarity === null ? DASH : clarity.toFixed(3);
   setTunerState(c < -IN_TUNE_CENTS ? "flat" : c > IN_TUNE_CENTS ? "sharp" : "intune");
   setLeds(c);
+  markTarget(n.targetIdx);
   setNeedleTarget(centsToDeg(n.cents));
 }
 function showIdle() {   // neutral state: no valid signal
@@ -269,6 +276,7 @@ function showIdle() {   // neutral state: no valid signal
   el.cents.textContent = DASH;
   el.freq.textContent = DASH;
   el.target.textContent = DASH;
+  markTarget(null);
   el.clarity.textContent = DASH;
   setTunerState(audio ? "idle" : "off");
   setLeds(null);
@@ -307,20 +315,34 @@ function a4() {
 
 function clearReading() {
   history = [];
+  autoIdx = null;
   lastClarity = null;
   showIdle();
 }
 
+// Target string: a manual lock wins; otherwise the nearest string is chosen once per series
+// of readings and held, so passing through intermediate notes never switches the target.
+let autoIdx = null;        // held automatic target (reset when the series ends or a new string is plucked)
+let lockedIdx = null;      // manual target lock; survives silence, new plucks and microphone restarts
+
 function renderReading() {
   const f = median(history);
-  const n = frequencyToNote(f, a4());
+  const n = frequencyToNote(f, a4());           // detected chromatic note (display only)
   if (!n) { clearReading(); return; }
-  showReading(n, f, lastClarity);
+  if (lockedIdx === null && autoIdx === null) {
+    const i = pickTargetIndex(f, currentPreset().midi, a4());
+    autoIdx = i < 0 ? null : i;
+  }
+  const idx = lockedIdx !== null ? lockedIdx : autoIdx;
+  if (idx === null) { clearReading(); return; }
+  const targetFreq = stringFreq(idx);
+  // Deviation from the intended string's target, never clamped (only the needle is).
+  showReading({ ...n, cents: centsBetween(f, targetFreq), targetFreq, targetIdx: idx }, f, lastClarity);
 }
 
 function addReading(f, clarity) {
   // A big jump means a new note or string: do not blend it with the old readings.
-  if (history.length && Math.abs(centsBetween(f, median(history))) > CONFIG.resetCents) history = [];
+  if (history.length && Math.abs(centsBetween(f, median(history))) > CONFIG.resetCents) { history = []; autoIdx = null; }
   history.push(f);
   if (history.length > CONFIG.medianLength) history.shift();
   lastClarity = clarity;
@@ -401,7 +423,7 @@ async function start() {
       throw Object.assign(new Error("unsupported"), { name: "Unsupported" });
     }
     // Created and resumed inside the click handler (required by iOS Safari).
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const AudioCtx = window.AudioContext || window["webkitAudioContext"];
     ctx = new AudioCtx();
     const resumed = ctx.resume();
 
@@ -484,41 +506,44 @@ function applyTheme(name, persist) {
 }
 
 // ---- 7a. reference tone mode -------------------------------------------------------
-// Standard tuning only for now (presets come later). Frequencies come from pitch-math.
-const STRINGS = [
-  { label: "E2", midi: 40 }, { label: "A2", midi: 45 }, { label: "D3", midi: 50 },
-  { label: "G3", midi: 55 }, { label: "B3", midi: 59 }, { label: "E4", midi: 64 },
-];
+// Strings come from the selected tuning preset (presets.js). Frequencies come from pitch-math.
+const settings = loadSettings();
+let presets = BUILT_IN_PRESETS.concat(settings.custom);   // built-in first, then custom
+let presetId = settings.presetId;
+const currentPreset = () => presets.find((p) => p.id === presetId) || presets[0];
 const TONE_HINT = "Tap a string to play its reference tone.";
-const DEFAULT_VOLUME = 0.3;
-const tone = createToneGenerator(DEFAULT_VOLUME);
+const tone = createToneGenerator(settings.volume / 100);
 let activeString = -1;
 const stringBtns = [];
 const toneEl = { strings: $("strings"), volume: $("volume"), volumeOut: $("volume-out"), stop: $("tone-stop") };
 
-const stringFreq = (i) => midiToFrequency(STRINGS[i].midi, a4());
+const stringMidi = (i) => currentPreset().midi[i];
+const stringLabel = (i) => noteLabel(stringMidi(i));
+const stringFreq = (i) => midiToFrequency(stringMidi(i), a4());
 
 function buildStrings() {
-  STRINGS.forEach((s, i) => {
+  for (let i = 0; i < 6; i++) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "string-btn";
     b.setAttribute("aria-pressed", "false");
     b.innerHTML = '<span class="string-note"></span><span class="string-freq"></span><span class="string-state">Playing</span>';
-    b.querySelector(".string-note").textContent = s.label;
     b.addEventListener("click", () => toggleString(i));
     toneEl.strings.appendChild(b);
     stringBtns.push(b);
-  });
+  }
   updateStringLabels();
 }
 function updateStringLabels() {
-  stringBtns.forEach((b, i) => { b.querySelector(".string-freq").textContent = stringFreq(i).toFixed(2) + " Hz"; });
+  stringBtns.forEach((b, i) => {
+    b.querySelector(".string-note").textContent = stringLabel(i);
+    b.querySelector(".string-freq").textContent = stringFreq(i).toFixed(2) + " Hz";
+  });
 }
 function paintStrings() {
   stringBtns.forEach((b, i) => b.setAttribute("aria-pressed", i === activeString ? "true" : "false"));
   toneEl.stop.disabled = activeString < 0;
-  setStatus(activeString < 0 ? TONE_HINT : `Playing ${STRINGS[activeString].label} – ${stringFreq(activeString).toFixed(2)} Hz.`);
+  setStatus(activeString < 0 ? TONE_HINT : `Playing ${stringLabel(activeString)} – ${stringFreq(activeString).toFixed(2)} Hz.`);
 }
 function toggleString(i) {
   if (mode !== "tone") return;
@@ -551,8 +576,188 @@ function setMode(next) {
   }
 }
 
+// ---- 8. tuning presets UI ---------------------------------------------------------
+// Selector, target-note chips and the custom tuning manager. User-defined text is only ever
+// written with textContent, never as HTML. Detection itself stays chromatic.
+const pEl = {
+  select: $("preset"), targets: $("targets"), list: $("custom-list"), empty: $("custom-empty"),
+  form: $("preset-form"), title: $("form-title"), name: $("preset-name"), grid: $("note-grid"),
+  error: $("form-error"), save: $("form-save"), cancel: $("form-cancel"), manage: $("manage"),
+};
+const noteSelects = [];
+let editingId = null;
+let hitIdx = null;          // string currently used as target by a reading (display only)
+
+const customPresets = () => presets.filter((p) => !p.builtIn);
+const notesText = (p) => p.midi.map(noteLabel).join(" ");
+
+// Chips: "hit" = the target in use right now, "chosen" = manually selected (also while silent).
+function markTarget(idx) {
+  hitIdx = idx;
+  [...pEl.targets.children].forEach((li, i) => {
+    li.firstChild.classList.toggle("hit", idx !== null && i === idx);
+    li.firstChild.classList.toggle("chosen", i === lockedIdx);
+    li.firstChild.setAttribute("aria-pressed", i === lockedIdx ? "true" : "false");
+  });
+}
+function toggleLock(i) {
+  lockedIdx = lockedIdx === i ? null : i;
+  autoIdx = null;
+  if (history.length) renderReading(); else markTarget(hitIdx);
+}
+function renderTargets() {
+  pEl.targets.textContent = "";
+  currentPreset().midi.forEach((m, i) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = noteLabel(m);
+    b.addEventListener("click", () => toggleLock(i));
+    li.appendChild(b);
+    pEl.targets.appendChild(li);
+  });
+  markTarget(hitIdx);
+}
+function renderSelect() {
+  pEl.select.textContent = "";
+  const groups = [["Built-in", presets.filter((p) => p.builtIn)], ["Custom", customPresets()]];
+  groups.forEach(([label, list]) => {
+    if (!list.length) return;
+    const g = document.createElement("optgroup");
+    g.label = label;
+    list.forEach((p) => {
+      const o = document.createElement("option");
+      o.value = p.id;
+      o.textContent = p.name + " (" + notesText(p) + ")";
+      g.appendChild(o);
+    });
+    pEl.select.appendChild(g);
+  });
+  pEl.select.value = presetId;
+}
+function renderCustomList() {
+  const list = customPresets();
+  pEl.empty.hidden = list.length > 0;
+  pEl.list.hidden = list.length === 0;
+  pEl.list.textContent = "";
+  list.forEach((p) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "custom-name";
+    name.textContent = p.name;
+    const notes = document.createElement("span");
+    notes.className = "custom-notes";
+    notes.textContent = notesText(p);
+    const edit = document.createElement("button");
+    edit.type = "button"; edit.className = "mgr-btn"; edit.textContent = "Edit";
+    edit.setAttribute("aria-label", "Edit " + p.name);
+    edit.addEventListener("click", () => startEdit(p.id));
+    const del = document.createElement("button");
+    del.type = "button"; del.className = "mgr-btn"; del.textContent = "Delete";
+    del.setAttribute("aria-label", "Delete " + p.name);
+    del.addEventListener("click", () => deleteCustom(p.id));
+    li.append(name, edit, del, notes);
+    pEl.list.appendChild(li);
+  });
+}
+
+// Apply the selected preset everywhere: buttons, Hz, chips and (if playing) the tone.
+function applyPreset() {
+  updateStringLabels();
+  if (activeString >= 0) { tone.setFrequency(stringFreq(activeString)); paintStrings(); }
+  renderTargets();
+  renderSelect();
+  if (history.length) renderReading();
+}
+function selectPreset(id) {
+  lockedIdx = null;                       // a lock belongs to one tuning
+  autoIdx = null;
+  presetId = presets.some((p) => p.id === id) ? id : "standard";
+  savePresetId(presetId);
+  applyPreset();
+}
+
+function buildNoteSelects() {
+  for (let i = 0; i < 6; i++) {
+    const s = document.createElement("select");
+    s.setAttribute("aria-label", `String ${6 - i} note`);
+    for (let m = MIDI_MIN; m <= MIDI_MAX[i]; m++) {
+      const o = document.createElement("option");
+      o.value = String(m);
+      o.textContent = noteLabel(m);
+      s.appendChild(o);
+    }
+    pEl.grid.appendChild(s);
+    noteSelects.push(s);
+  }
+}
+function fillForm(name, midi) {
+  pEl.name.value = name;
+  noteSelects.forEach((s, i) => { s.value = String(midi[i]); });
+}
+function resetForm() {
+  editingId = null;
+  pEl.title.textContent = "New custom tuning";
+  pEl.save.textContent = "Save tuning";
+  pEl.cancel.hidden = true;
+  pEl.error.textContent = "";
+  fillForm("", BUILT_IN_PRESETS[0].midi);
+}
+function startEdit(id) {
+  const p = customPresets().find((x) => x.id === id);   // built-in presets can never be edited
+  if (!p) return;
+  editingId = id;
+  fillForm(p.name, p.midi);
+  pEl.title.textContent = "Edit custom tuning";
+  pEl.save.textContent = "Update tuning";
+  pEl.cancel.hidden = false;
+  pEl.error.textContent = "";
+  pEl.manage.open = true;
+  pEl.name.focus();
+}
+function deleteCustom(id) {
+  const p = customPresets().find((x) => x.id === id);   // built-in presets can never be deleted
+  if (!p || !window.confirm(`Delete the tuning "${p.name}"?`)) return;
+  presets = presets.filter((x) => x.id !== id);
+  saveCustomPresets(customPresets());
+  if (editingId === id) resetForm();
+  renderCustomList();
+  if (presetId === id) selectPreset("standard"); else renderSelect();
+}
+function submitForm(e) {
+  e.preventDefault();
+  const midi = noteSelects.map((s) => Number(s.value));
+  const res = validatePreset(pEl.name.value, midi, presets, editingId);
+  if (!res.ok) { pEl.error.textContent = res.error; return; }
+  if (!editingId && customPresets().length >= MAX_CUSTOM) {
+    pEl.error.textContent = `You can store up to ${MAX_CUSTOM} custom tunings. Delete one first.`;
+    return;
+  }
+  let id = editingId;
+  if (id) {
+    presets = presets.map((p) => (p.id === id ? { id, name: res.name, midi, builtIn: false } : p));
+  } else {
+    id = newPresetId();
+    presets.push({ id, name: res.name, midi, builtIn: false });
+  }
+  saveCustomPresets(customPresets());
+  resetForm();
+  renderCustomList();
+  selectPreset(id);
+  setStatus(`Saved tuning "${res.name}".`);
+}
+
 // ---- 7. wiring ------------------------------------------------------------------
 buildDial();
+// Restore saved A4 and volume (the microphone and tone are never restarted automatically).
+document.querySelector(`input[name="a4"][value="${settings.a4}"]`).checked = true;
+toneEl.volume.value = String(settings.volume);
+toneEl.volumeOut.textContent = settings.volume + "%";
+buildNoteSelects();
+resetForm();
+renderSelect();
+renderTargets();
+renderCustomList();
 drawNeedle();
 el.levelGate.style.left = ((CONFIG.gateDb - LEVEL_MIN_DB) / -LEVEL_MIN_DB * 100).toFixed(1) + "%";
 showIdle();
@@ -561,6 +766,7 @@ applyTheme(document.documentElement.dataset.theme, false);
 
 el.micToggle.addEventListener("click", () => { if (audio) stop(); else start(); });
 document.querySelectorAll('input[name="a4"]').forEach((r) => r.addEventListener("change", () => {
+  saveA4(a4());
   if (history.length) renderReading();
   updateStringLabels();
   if (activeString >= 0) { tone.setFrequency(stringFreq(activeString)); paintStrings(); }
@@ -572,9 +778,24 @@ toneEl.volume.addEventListener("input", () => {
   toneEl.volumeOut.textContent = v + "%";
   tone.setVolume(v / 100);
 });
+toneEl.volume.addEventListener("change", () => saveVolume(Number(toneEl.volume.value)));
 toneEl.stop.addEventListener("click", () => stopTone(true));
+pEl.select.addEventListener("change", () => selectPreset(pEl.select.value));
+pEl.form.addEventListener("submit", submitForm);          // Enter in the name field submits
+pEl.cancel.addEventListener("click", resetForm);
 document.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener("change", () => applyTheme(r.value, true)));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && audio && audio.ctx.state !== "running") audio.ctx.resume().catch(() => {});
 });
 window.addEventListener("pagehide", () => { stop(); tone.dispose(); });
+
+// Mobile: the same microphone button (and its handlers) lives in the sticky bar; on wider
+// screens it returns to the controls. Only the DOM position changes, never state.
+{
+  const slot = $("mic-slot");
+  const controls = document.querySelector(".controls");
+  const small = window.matchMedia("(max-width: 600px)");
+  const place = () => { if (small.matches) slot.appendChild(el.micToggle); else controls.prepend(el.micToggle); };
+  small.addEventListener("change", place);
+  place();
+}
