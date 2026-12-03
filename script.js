@@ -4,8 +4,9 @@
 //
 // Sections: 1 configuration, 2 DOM references, 3 tuning display (needle, LEDs, status;
 // receives finished readings only and never influences detection), 4 detection and
-// filtering, 5 microphone control, 6 theme, 7 wiring.
-import { frequencyToNote, centsBetween, median, rms } from "./pitch-math.js";
+// filtering, 5 microphone control, 6 theme, 7a reference tone mode, 7 wiring.
+import { frequencyToNote, centsBetween, median, rms, midiToFrequency } from "./pitch-math.js";
+import { createToneGenerator } from "./tone.js";
 import { PitchDetector } from "./vendor/pitchy.js";
 
 // ---- 1. configuration (validated with a real guitar; do not change casually) ----
@@ -290,8 +291,10 @@ function setStatus(text, isError = false) {
 }
 
 // ---- 4. detection and filtering (behaviour unchanged) ---------------------------
+let mode = "tuner";        // "tuner" | "tone": the microphone only runs in "tuner"
 let audio = null;          // { ctx, stream, source, analyser, buffer, detector }
 let starting = false;
+let startToken = 0;        // identifies the live start() request; stop() invalidates pending ones
 let rafId = 0;
 let lastFrame = -Infinity;
 let lastValidAt = -Infinity;
@@ -388,6 +391,7 @@ function describeMicSettings(track) {
 async function start() {
   if (audio || starting) return;
   starting = true;
+  const token = ++startToken;
   setMicButton("starting");
   setStatus("Requesting microphone access…");
 
@@ -405,6 +409,7 @@ async function start() {
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
     });
     await resumed;
+    if (token !== startToken) throw Object.assign(new Error("cancelled"), { name: "Cancelled" });   // stop() ran while the permission prompt was open
 
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
@@ -434,17 +439,20 @@ async function start() {
   } catch (e) {
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (ctx) ctx.close().catch(() => {});
+    if (token !== startToken) return;   // cancelled: resources released above; UI already reflects stop()
     audio = null;
     setMicButton("off");
     setStatus(e.name === "Unsupported"
       ? "Microphone access is not available here. Open this page over HTTPS or on localhost in a current browser."
       : micErrorMessage(e), true);
   } finally {
-    starting = false;
+    if (token === startToken) starting = false;
   }
 }
 
 function stop(message = "Stopped.") {
+  startToken++;           // invalidates any start() still waiting for the permission prompt
+  starting = false;
   cancelAnimationFrame(rafId);
   if (audio) {
     const { ctx, stream, source, analyser } = audio;
@@ -475,6 +483,74 @@ function applyTheme(name, persist) {
   if (persist) { try { localStorage.setItem(THEME_KEY, name); } catch (e) { /* storage unavailable */ } }
 }
 
+// ---- 7a. reference tone mode -------------------------------------------------------
+// Standard tuning only for now (presets come later). Frequencies come from pitch-math.
+const STRINGS = [
+  { label: "E2", midi: 40 }, { label: "A2", midi: 45 }, { label: "D3", midi: 50 },
+  { label: "G3", midi: 55 }, { label: "B3", midi: 59 }, { label: "E4", midi: 64 },
+];
+const TONE_HINT = "Tap a string to play its reference tone.";
+const DEFAULT_VOLUME = 0.3;
+const tone = createToneGenerator(DEFAULT_VOLUME);
+let activeString = -1;
+const stringBtns = [];
+const toneEl = { strings: $("strings"), volume: $("volume"), volumeOut: $("volume-out"), stop: $("tone-stop") };
+
+const stringFreq = (i) => midiToFrequency(STRINGS[i].midi, a4());
+
+function buildStrings() {
+  STRINGS.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "string-btn";
+    b.setAttribute("aria-pressed", "false");
+    b.innerHTML = '<span class="string-note"></span><span class="string-freq"></span><span class="string-state">Playing</span>';
+    b.querySelector(".string-note").textContent = s.label;
+    b.addEventListener("click", () => toggleString(i));
+    toneEl.strings.appendChild(b);
+    stringBtns.push(b);
+  });
+  updateStringLabels();
+}
+function updateStringLabels() {
+  stringBtns.forEach((b, i) => { b.querySelector(".string-freq").textContent = stringFreq(i).toFixed(2) + " Hz"; });
+}
+function paintStrings() {
+  stringBtns.forEach((b, i) => b.setAttribute("aria-pressed", i === activeString ? "true" : "false"));
+  toneEl.stop.disabled = activeString < 0;
+  setStatus(activeString < 0 ? TONE_HINT : `Playing ${STRINGS[activeString].label} – ${stringFreq(activeString).toFixed(2)} Hz.`);
+}
+function toggleString(i) {
+  if (mode !== "tone") return;
+  if (i === activeString) { stopTone(); return; }
+  activeString = i;
+  tone.play(stringFreq(i));      // starts the tone, or glides to the new string: never two tones
+  paintStrings();
+}
+function stopTone(fast = false) {
+  tone.stop(fast);
+  activeString = -1;
+  paintStrings();
+}
+
+function setMode(next) {
+  if (next === mode) return;
+  mode = next;                                  // set first: a pending microphone start aborts itself
+  document.querySelector(".app").dataset.mode = next;
+  const radio = document.querySelector(`input[name="mode"][value="${next}"]`);
+  if (radio) radio.checked = true;
+  if (next === "tone") {
+    stop();                                     // releases the microphone before any sound is possible
+    setStatus(TONE_HINT);
+  } else {
+    activeString = -1;
+    tone.dispose();                             // fades out and closes the tone's AudioContext
+    toneEl.stop.disabled = true;
+    stringBtns.forEach((b) => b.setAttribute("aria-pressed", "false"));
+    setStatus("Stopped.");                      // the microphone is never started automatically
+  }
+}
+
 // ---- 7. wiring ------------------------------------------------------------------
 buildDial();
 drawNeedle();
@@ -484,9 +560,21 @@ showLevel(-Infinity);
 applyTheme(document.documentElement.dataset.theme, false);
 
 el.micToggle.addEventListener("click", () => { if (audio) stop(); else start(); });
-document.querySelectorAll('input[name="a4"]').forEach((r) => r.addEventListener("change", () => { if (history.length) renderReading(); }));
+document.querySelectorAll('input[name="a4"]').forEach((r) => r.addEventListener("change", () => {
+  if (history.length) renderReading();
+  updateStringLabels();
+  if (activeString >= 0) { tone.setFrequency(stringFreq(activeString)); paintStrings(); }
+}));
+buildStrings();
+document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener("change", () => setMode(r.value)));
+toneEl.volume.addEventListener("input", () => {
+  const v = Number(toneEl.volume.value);
+  toneEl.volumeOut.textContent = v + "%";
+  tone.setVolume(v / 100);
+});
+toneEl.stop.addEventListener("click", () => stopTone(true));
 document.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener("change", () => applyTheme(r.value, true)));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && audio && audio.ctx.state !== "running") audio.ctx.resume().catch(() => {});
 });
-window.addEventListener("pagehide", () => stop());
+window.addEventListener("pagehide", () => { stop(); tone.dispose(); });
