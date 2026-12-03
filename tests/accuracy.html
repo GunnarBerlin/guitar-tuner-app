@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Ready - Pitchy accuracy test</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 1rem; max-width: 1400px; }
+    table { border-collapse: collapse; font-size: 0.8rem; margin: 0.4rem 0 1rem; }
+    th, td { border: 1px solid #bbb; padding: 2px 7px; text-align: right; white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    h2 { margin: 1.4rem 0 0.2rem; font-size: 1.1rem; }
+    .pass { color: #0a6b0a; } .fail { color: #b00020; font-weight: bold; }
+    .note { color: #444; font-size: 0.85rem; max-width: 90ch; }
+    #status { font-weight: bold; margin: 0.5rem 0; }
+    progress { width: 30rem; }
+    pre { background: #f4f4f4; padding: 0.5rem; overflow-x: auto; font-size: 0.75rem; }
+  </style>
+</head>
+<body>
+  <h1>Pitchy accuracy test (synthetic signals)</h1>
+  <p class="note">Step 3 of the guitar tuner. Deterministic synthetic signals through the vendored Pitchy 4.1.0.
+    No microphone, no randomness other than seeded PRNGs, no network, nothing is stored.
+    The acceptance criteria below were fixed before the first run and are not tuned to the results.</p>
+  <p><button id="run">Run test</button> <button id="csv" disabled>Download CSV</button>
+     <span class="note">Add <code>?auto</code> to the URL to start automatically.</span></p>
+  <progress id="bar" value="0" max="1"></progress>
+  <div id="status">Ready.</div>
+  <div id="out"></div>
+  <pre id="json" hidden></pre>
+
+  <script type="module">
+    import { midiToFrequency, centsBetween, midiToNoteName, isValidFrequency, median, rms } from "../pitch-math.js";
+    import { PitchDetector } from "../vendor/pitchy.js";
+
+    // =====================================================================
+    // Acceptance criteria. Declared before the first run. Do not tune.
+    // Evaluated per buffer size x sample rate, at the library-default internal
+    // threshold K = 0.90 and acceptance threshold A = 0.90, on ACCEPTED
+    // measurements of REQUIRED signals (groups "clean" and "noisy").
+    // "stress" signals are reported but cannot fail a criterion.
+    // =====================================================================
+    const CRITERIA = {
+      baseK: 0.90,
+      baseA: 0.90,
+      cleanMaxErrCents: 1.0,
+      noisyMaxErrCents: 3.0,
+      maxOctaveOrGrossErrors: 0,
+      cleanMinDetectionRate: 1.00,   // provisional
+      noisyMinDetectionRate: 0.95,   // provisional
+      maxWindowMs: 100,              // provisional; buffer duration, not end-to-end latency
+    };
+
+    // ---- matrix ----------------------------------------------------------
+    const TUNINGS = {
+      "Standard": [40, 45, 50, 55, 59, 64],
+      "Drop D":   [38, 45, 50, 55, 59, 64],
+      "Open E":   [40, 47, 52, 56, 59, 64],
+      "Open G":   [38, 43, 50, 55, 59, 62],
+    };
+    const MIDIS = [...new Set(Object.values(TUNINGS).flat())].sort((a, b) => a - b);
+    const EXPECTED_LABELS = ["D2", "E2", "G2", "A2", "B2", "D3", "E3", "G3", "G#3", "B3", "D4", "E4"];
+    const A4S = [440, 432];
+    const SRS = [44100, 48000];
+    const NS = [2048, 4096, 8192];
+    const OFFS = [-30, 0, 30];
+    const KS = [0.80, 0.90, 0.95];
+    const AS = [0.80, 0.85, 0.90, 0.93, 0.95, 0.97, 0.99];
+    const RANGE = { min: 60, max: 500 };
+    const GROSS_CENTS = 100;
+    const PEAK = 0.5;
+
+    const H = {
+      sine: [1],
+      harm: [1, 0.6, 0.4, 0.3, 0.2, 0.15, 0.1, 0.08],
+      weakA: [0.30, 1, 0.6, 0.35, 0.2, 0.1],
+      weakB: [0.08, 1, 0.7, 0.4, 0.25, 0.1],
+      missing: [0, 1, 0.7, 0.5, 0.3],
+    };
+    const SIGNALS = [
+      { id: "sine",       amps: H.sine,    group: "clean" },
+      { id: "harm",       amps: H.harm,    group: "clean" },
+      { id: "weakA",      amps: H.weakA,   group: "clean" },
+      { id: "weakB",      amps: H.weakB,   group: "clean" },
+      { id: "decay",      amps: H.harm, tau: 0.5, group: "clean" },
+      { id: "harm+N40",   amps: H.harm,  snr: 40, group: "noisy" },
+      { id: "harm+N30",   amps: H.harm,  snr: 30, group: "noisy" },
+      { id: "harm+N20",   amps: H.harm,  snr: 20, group: "noisy" },
+      { id: "weakA+N30",  amps: H.weakA, snr: 30, group: "noisy" },
+      { id: "weakA+N20",  amps: H.weakA, snr: 20, group: "noisy" },
+      { id: "missing",    amps: H.missing, group: "stress" },
+      { id: "decayFast",  amps: H.harm, tau: 0.1, group: "stress" },
+      { id: "harm+N10",   amps: H.harm,  snr: 10, group: "stress" },
+      { id: "weakA+N10",  amps: H.weakA, snr: 10, group: "stress" },
+    ];
+    const seedsFor = (spec) => (spec.snr ? 3 : 1);
+
+    // ---- deterministic generators ---------------------------------------
+    function fnv1a(str) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+      return h >>> 0;
+    }
+    function mulberry32(seed) {
+      let a = seed | 0;
+      return () => {
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    // Harmonic phases are drawn first, noise afterwards, from one seeded stream,
+    // so the same key without noise gives exactly the clean part of the noisy buffer.
+    // Noise is Gaussian (Box-Muller), rescaled to the exact target RMS (exact SNR).
+    function generate(spec, f0, sr, N, key, withNoise = true) {
+      const rng = mulberry32(fnv1a(key));
+      const harmonics = [];
+      spec.amps.forEach((a, i) => {
+        const n = i + 1;
+        const phase = rng() * 2 * Math.PI;   // always drawn, keeps the stream stable
+        if (a > 0 && n * f0 < sr / 2) {
+          harmonics.push({ n, a, phase, tau: spec.tau ? spec.tau / (1 + 0.5 * (n - 1)) : Infinity });
+        }
+      });
+      const buf = new Float32Array(N);
+      const tmp = new Float64Array(N);
+      let peak = 0;
+      for (let i = 0; i < N; i++) {
+        const t = i / sr;
+        let s = 0;
+        for (const h of harmonics) s += h.a * Math.exp(-t / h.tau) * Math.sin(2 * Math.PI * h.n * f0 * t + h.phase);
+        tmp[i] = s;
+        if (Math.abs(s) > peak) peak = Math.abs(s);
+      }
+      const scale = PEAK / peak;
+      for (let i = 0; i < N; i++) tmp[i] *= scale;
+      if (spec.snr && withNoise) {
+        const noise = new Float64Array(N);
+        for (let i = 0; i < N; i += 2) {
+          const r = Math.sqrt(-2 * Math.log(1 - rng()));
+          const th = 2 * Math.PI * rng();
+          noise[i] = r * Math.cos(th);
+          if (i + 1 < N) noise[i + 1] = r * Math.sin(th);
+        }
+        const target = rms(tmp) / Math.pow(10, spec.snr / 20);
+        const k = target / rms(noise);
+        for (let i = 0; i < N; i++) tmp[i] += noise[i] * k;
+      }
+      for (let i = 0; i < N; i++) buf[i] = tmp[i];
+      return buf;
+    }
+    function checksum(buf) {
+      const u = new Uint32Array(buf.buffer);
+      let h = 0x811c9dc5;
+      for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 0x01000193); }
+      return (h >>> 0).toString(16).padStart(8, "0");
+    }
+
+    // ---- classification and statistics ----------------------------------
+    function classify(errCents) {
+      if (errCents === null) return "none";
+      const k = Math.round(errCents / 1200);
+      if (k !== 0 && Math.abs(errCents - 1200 * k) < GROSS_CENTS) return "octave";
+      if (Math.abs(errCents) > GROSS_CENTS) return "gross";
+      return "ok";
+    }
+    const isAccepted = (r, A) => r.f > 0 && r.c >= A && r.f >= RANGE.min && r.f <= RANGE.max;
+    const pct = (x) => (100 * x).toFixed(1) + "%";
+    const f3 = (x) => (x === null || x === undefined || !Number.isFinite(x) ? "n/a" : x.toFixed(3));
+    function quantile(sorted, q) {
+      if (!sorted.length) return null;
+      return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
+    }
+    function stats(rows, A) {
+      const acc = rows.filter((r) => isAccepted(r, A));
+      const abs = acc.map((r) => Math.abs(r.err)).sort((a, b) => a - b);
+      const rawOct = rows.filter((r) => r.cls === "octave").length;
+      const rawGross = rows.filter((r) => r.cls === "gross").length;
+      return {
+        n: rows.length, accepted: acc.length,
+        rate: rows.length ? acc.length / rows.length : 0,
+        meanAbs: abs.length ? abs.reduce((a, b) => a + b, 0) / abs.length : null,
+        p95Abs: quantile(abs, 0.95),
+        maxAbs: abs.length ? abs[abs.length - 1] : null,
+        accOctave: acc.filter((r) => r.cls === "octave").length,
+        accGross: acc.filter((r) => r.cls === "gross").length,
+        rawOctave: rawOct, rawGross,
+      };
+    }
+
+    // ---- DOM helpers -----------------------------------------------------
+    const out = document.getElementById("out");
+    const statusEl = document.getElementById("status");
+    const bar = document.getElementById("bar");
+    function section(title, note) {
+      const h = document.createElement("h2"); h.textContent = title; out.appendChild(h);
+      if (note) { const p = document.createElement("p"); p.className = "note"; p.textContent = note; out.appendChild(p); }
+    }
+    function table(headers, rows) {
+      const t = document.createElement("table");
+      const thead = t.createTHead().insertRow();
+      headers.forEach((h) => { const th = document.createElement("th"); th.textContent = h; thead.appendChild(th); });
+      const tb = t.createTBody();
+      rows.forEach((row) => {
+        const tr = tb.insertRow();
+        row.forEach((cell) => {
+          const td = tr.insertCell(); td.textContent = cell;
+          if (/\bPASS\b/.test(cell)) td.className = "pass"; else if (/\bFAIL\b/.test(cell)) td.className = "fail";
+        });
+      });
+      out.appendChild(t);
+    }
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+
+    // ---- self-checks -----------------------------------------------------
+    function selfChecks() {
+      const rows = [];
+      const add = (name, pass, detail) => rows.push([name, (pass ? "PASS" : "FAIL"), detail]);
+      add("note union equals 12 expected labels",
+        JSON.stringify(MIDIS.map((m) => midiToNoteName(m).label)) === JSON.stringify(EXPECTED_LABELS),
+        MIDIS.map((m) => midiToNoteName(m).label).join(" "));
+      const spec = SIGNALS.find((s) => s.id === "harm+N20");
+      const f0 = midiToFrequency(40, 440);
+      const a = generate(spec, f0, 48000, 4096, "selfcheck");
+      const b = generate(spec, f0, 48000, 4096, "selfcheck");
+      add("same key gives identical buffer (determinism)", checksum(a) === checksum(b), checksum(a));
+      const c = generate(spec, f0, 48000, 4096, "selfcheck2");
+      add("different key gives a different buffer", checksum(a) !== checksum(c), checksum(c));
+      const clean = generate(spec, f0, 48000, 4096, "selfcheck", false);
+      const noise = a.map((v, i) => v - clean[i]);
+      const snr = 20 * Math.log10(rms(clean) / rms(noise));
+      add("noise SNR matches target 20 dB within 0.01 dB", Math.abs(snr - 20) < 0.01, snr.toFixed(4) + " dB");
+      let peak = 0; for (const v of clean) peak = Math.max(peak, Math.abs(v));
+      add("clean peak normalised to 0.5", Math.abs(peak - PEAK) < 1e-6, peak.toFixed(6));
+      const sine = generate(SIGNALS[0], 1000, 48000, 4800, "rmscheck");
+      add("sine RMS ~ 0.5/sqrt(2) (integer cycles)", Math.abs(rms(sine) - PEAK / Math.SQRT2) < 1e-3, rms(sine).toFixed(5));
+      const det = PitchDetector.forFloat32Array(4096);
+      const zero = det.findPitch(new Float32Array(4096), 48000);
+      add("silence returns [0, 0]", zero[0] === 0 && zero[1] === 0, JSON.stringify(zero));
+      const [fq, cl] = det.findPitch(generate(SIGNALS[0], 110, 48000, 4096, "sanity"), 48000);
+      add("sanity: clean 110 Hz sine detected within 0.1 Hz, clarity > 0.99", Math.abs(fq - 110) < 0.1 && cl > 0.99, fq.toFixed(4) + " Hz, clarity " + cl.toFixed(4));
+      return rows;
+    }
+
+    // ---- main run --------------------------------------------------------
+    const results = [];   // one entry per (buffer, K)
+    let runInfo = null;
+
+    async function run() {
+      document.getElementById("run").disabled = true;
+      out.textContent = "";
+      results.length = 0;
+      const t0 = performance.now();
+
+      statusEl.textContent = "Self-checks...";
+      const checks = selfChecks();
+      section("Self-checks (generators and harness)");
+      table(["Check", "Result", "Detail"], checks);
+      const selfFail = checks.filter((r) => r[1] === "FAIL").length;
+
+      // job list
+      const jobs = [];
+      for (const sr of SRS) for (const N of NS) for (const a4 of A4S) for (const midi of MIDIS)
+        for (const spec of SIGNALS) for (const off of OFFS) for (let seed = 0; seed < seedsFor(spec); seed++)
+          jobs.push({ sr, N, a4, midi, spec, off, seed });
+      const detectors = new Map(NS.map((N) => [N, PitchDetector.forFloat32Array(N)]));
+
+      let done = 0;
+      const CHUNK = 60;
+      for (let start = 0; start < jobs.length; start += CHUNK) {
+        const end = Math.min(jobs.length, start + CHUNK);
+        for (let j = start; j < end; j++) {
+          const { sr, N, a4, midi, spec, off, seed } = jobs[j];
+          const trueF = midiToFrequency(midi, a4) * Math.pow(2, off / 1200);
+          const key = [spec.id, midi, a4, sr, N, off, seed].join("|");
+          const buf = generate(spec, trueF, sr, N, key);
+          const det = detectors.get(N);
+          for (const K of KS) {
+            det.clarityThreshold = K;
+            const [fRaw, c] = det.findPitch(buf, sr);
+            const f = isValidFrequency(fRaw) ? fRaw : 0;
+            const err = f > 0 ? centsBetween(f, trueF) : null;
+            results.push({ key, sig: spec.id, group: spec.group, midi, a4, sr, N, off, seed, K, trueF, f, c, err, cls: classify(err) });
+          }
+        }
+        done = end;
+        bar.value = done / jobs.length;
+        statusEl.textContent = `Running... ${done}/${jobs.length} buffers (${((performance.now() - t0) / 1000).toFixed(0)} s)`;
+        await tick();
+      }
+      const runtimeS = (performance.now() - t0) / 1000;
+
+      // digest of all rounded results, in deterministic order
+      let dh = 0x811c9dc5;
+      for (const r of results) {
+        const s = `${r.key}|${r.K}|${r.err === null ? "x" : r.err.toFixed(3)}|${r.c.toFixed(4)}`;
+        for (let i = 0; i < s.length; i++) { dh ^= s.charCodeAt(i); dh = Math.imul(dh, 0x01000193); }
+      }
+      const digest = (dh >>> 0).toString(16).padStart(8, "0");
+      runInfo = { buffers: jobs.length, calls: results.length, runtimeS, digest };
+
+      report(selfFail, runtimeS, digest);
+      document.getElementById("csv").disabled = false;
+    }
+
+    // ---- evaluation ------------------------------------------------------
+    const sel = (K, N, sr, groups, extra) =>
+      results.filter((r) => r.K === K && (N === null || r.N === N) && (sr === null || r.sr === sr) &&
+                            groups.includes(r.group) && (!extra || extra(r)));
+
+    function evaluate(K, A) {
+      const rows = [];
+      for (const N of NS) for (const sr of SRS) {
+        const clean = stats(sel(K, N, sr, ["clean"]), A);
+        const noisy = stats(sel(K, N, sr, ["noisy"]), A);
+        const windowMs = 1000 * N / sr;
+        const bad = clean.accOctave + clean.accGross + noisy.accOctave + noisy.accGross;
+        const checks = [
+          { id: "C1 clean max err",  pass: clean.maxAbs !== null && clean.maxAbs <= CRITERIA.cleanMaxErrCents, value: f3(clean.maxAbs) + " c", target: "<= " + CRITERIA.cleanMaxErrCents },
+          { id: "C2 noisy max err",  pass: noisy.maxAbs !== null && noisy.maxAbs <= CRITERIA.noisyMaxErrCents, value: f3(noisy.maxAbs) + " c", target: "<= " + CRITERIA.noisyMaxErrCents },
+          { id: "C3 octave/gross",   pass: bad <= CRITERIA.maxOctaveOrGrossErrors, value: String(bad), target: "= 0" },
+          { id: "C4 window",         pass: windowMs <= CRITERIA.maxWindowMs, value: windowMs.toFixed(1) + " ms", target: "<= " + CRITERIA.maxWindowMs },
+          { id: "C5 clean det.rate", pass: clean.rate >= CRITERIA.cleanMinDetectionRate, value: pct(clean.rate), target: ">= " + pct(CRITERIA.cleanMinDetectionRate) },
+          { id: "C6 noisy det.rate", pass: noisy.rate >= CRITERIA.noisyMinDetectionRate, value: pct(noisy.rate), target: ">= " + pct(CRITERIA.noisyMinDetectionRate) },
+        ];
+        rows.push({ N, sr, windowMs, checks, allPass: checks.every((c) => c.pass), clean, noisy });
+      }
+      return rows;
+    }
+    function criteriaTable(evalRows) {
+      table(["Buffer", "Rate", ...evalRows[0].checks.map((c) => c.id + " (" + c.target + ")"), "All"],
+        evalRows.map((e) => [e.N, e.sr, ...e.checks.map((c) => c.value + " " + (c.pass ? "PASS" : "FAIL")), e.allPass ? "PASS" : "FAIL"]));
+    }
+
+    function report(selfFail, runtimeS, digest) {
+      const REQ = ["clean", "noisy"], ALL = ["clean", "noisy", "stress"];
+      const { baseK, baseA } = CRITERIA;
+      const summary = { runtimeS: +runtimeS.toFixed(1), digest, buffers: runInfo.buffers, calls: runInfo.calls };
+
+      section("Run", `${runInfo.buffers} buffers, ${runInfo.calls} detector calls (3 internal thresholds K), runtime ${runtimeS.toFixed(1)} s. Result digest ${digest} (compare between browsers or runs).`);
+
+      // 1. criteria
+      const base = evaluate(baseK, baseA);
+      section(`Acceptance criteria at K=${baseK} (internal) and A=${baseA} (acceptance)`,
+        "Accepted measurements of required signals. Detection rate = accepted / all cases of the group. C4 is the buffer duration only, not end-to-end latency.");
+      criteriaTable(base);
+      summary.criteriaBase = base.map((e) => ({ N: e.N, sr: e.sr, pass: e.allPass, checks: e.checks.map((c) => [c.id, c.value, c.pass]) }));
+
+      // 2. D2 / E2
+      section("Detection rates for D2 and E2 (K=0.90, A=0.90)",
+        "Accepted / total, with the maximum |error| of the accepted measurements. D2 is MIDI 38, E2 is MIDI 40, the lowest notes of the tested tunings.");
+      const de = [];
+      for (const N of NS) for (const sr of SRS) {
+        const row = [N, sr];
+        for (const g of ["clean", "noisy"]) for (const midi of [38, 40]) {
+          const s = stats(sel(baseK, N, sr, [g], (r) => r.midi === midi), baseA);
+          row.push(`${s.accepted}/${s.n} (${pct(s.rate)}), max ${f3(s.maxAbs)} c`);
+        }
+        de.push(row);
+      }
+      table(["Buffer", "Rate", "clean D2", "clean E2", "noisy D2", "noisy E2"], de);
+
+      // 3. by signal
+      section("By signal (K=0.90, A=0.90, all notes, references, rates, offsets)",
+        "Raw = before the acceptance threshold. Errors in cents.");
+      const bySig = [];
+      for (const N of NS) for (const spec of SIGNALS) {
+        const s = stats(sel(baseK, N, null, ALL, (r) => r.sig === spec.id), baseA);
+        bySig.push([N, spec.id + (spec.group === "stress" ? " (stress)" : ""), s.n, pct(s.rate), f3(s.meanAbs), f3(s.p95Abs), f3(s.maxAbs), s.rawOctave, s.rawGross, s.accOctave, s.accGross]);
+      }
+      table(["Buffer", "Signal", "n", "Det.rate", "mean|e|", "p95|e|", "max|e|", "raw oct", "raw gross", "acc oct", "acc gross"], bySig);
+
+      // 4. by note
+      section("By note (K=0.90, A=0.90, required signals)", "Each cell: max |error| of accepted / detection rate.");
+      const byNote = MIDIS.map((m) => [midiToNoteName(m).label, ...NS.map((N) => {
+        const s = stats(sel(baseK, N, null, REQ, (r) => r.midi === m), baseA);
+        return `${f3(s.maxAbs)} c / ${pct(s.rate)}`;
+      })]);
+      table(["Note", ...NS.map((N) => "N=" + N)], byNote);
+
+      // 5. K x A grid
+      section("Internal threshold K x acceptance threshold A",
+        "Each cell: detection rate of required signals | accepted octave+gross errors on required | on stress signals. Both sample rates combined.");
+      for (const N of NS) {
+        const rows = KS.map((K) => [`K=${K.toFixed(2)}`, ...AS.map((A) => {
+          const req = stats(sel(K, N, null, REQ), A);
+          const str = stats(sel(K, N, null, ["stress"]), A);
+          return `${pct(req.rate)} | ${req.accOctave + req.accGross} | ${str.accOctave + str.accGross}`;
+        })]);
+        const p = document.createElement("p"); p.className = "note"; p.textContent = "Buffer " + N; out.appendChild(p);
+        table(["", ...AS.map((A) => "A=" + A.toFixed(2))], rows);
+      }
+      section("Raw octave and gross errors by internal threshold K (before acceptance)",
+        "Each cell: required signals (octave / gross), then stress signals (octave / gross).");
+      table(["Buffer", ...KS.map((K) => "K=" + K.toFixed(2))],
+        NS.map((N) => [N, ...KS.map((K) => {
+          const r = stats(sel(K, N, null, REQ), 0), s = stats(sel(K, N, null, ["stress"]), 0);
+          return `req ${r.rawOctave}/${r.rawGross}, stress ${s.rawOctave}/${s.rawGross}`;
+        })]));
+
+      // 5b. accuracy of accepted measurements by A (added after the first run; reporting only)
+      section("Accuracy of accepted measurements by acceptance threshold A (K=0.90)",
+        "Reporting addition, made after the first run; the criteria were not changed. Returned clarity tracks the signal-to-noise ratio, so A acts as an SNR gate: a higher A rejects noisier, less accurate measurements at the cost of detection rate. Cells: detection rate | p95 |error| | max |error| in cents.");
+      const accRows = [];
+      for (const N of NS) for (const A of AS) {
+        const r = stats(sel(baseK, N, null, REQ), A);
+        const a = stats(sel(baseK, N, null, ALL), A);
+        accRows.push([N, A.toFixed(2), `${pct(r.rate)} | ${f3(r.p95Abs)} | ${f3(r.maxAbs)}`, `${pct(a.rate)} | ${f3(a.p95Abs)} | ${f3(a.maxAbs)}`]);
+      }
+      table(["Buffer", "A", "required signals", "required + stress"], accRows);
+
+      // 5c. every octave or gross error at any K (raw)
+      const rawBadAll = results.filter((r) => r.cls === "octave" || r.cls === "gross");
+      section("Every octave or gross error at any K (raw, before acceptance)",
+        `${rawBadAll.length} in total (max 30 shown).`);
+      table(["Signal", "Group", "K", "Note", "A4", "Rate", "Buffer", "Detune", "Seed", "True Hz", "Detected Hz", "Err (c)", "Clarity", "Class"],
+        rawBadAll.length
+          ? rawBadAll.slice(0, 30).map((r) => [r.sig, r.group, r.K, midiToNoteName(r.midi).label, r.a4, r.sr, r.N, r.off, r.seed, r.trueF.toFixed(3), r.f.toFixed(3), f3(r.err), r.c.toFixed(4), r.cls])
+          : [["none", "", "", "", "", "", "", "", "", "", "", "", "", ""]]);
+      summary.rawOctaveOrGross = rawBadAll.length;
+
+      // 6. clarity distributions
+      section("Clarity of correct versus wrong detections (K=0.90)",
+        "Correct = |error| <= 3 cents. Wrong = octave or gross error (raw, any clarity). A usable acceptance threshold lies above the highest wrong clarity and below the low tail of the correct ones.");
+      const cl = [];
+      for (const N of NS) for (const g of [["required", REQ], ["stress", ["stress"]]]) {
+        const rows = sel(baseK, N, null, g[1]).filter((r) => r.f > 0);
+        const good = rows.filter((r) => Math.abs(r.err) <= 3).map((r) => r.c).sort((a, b) => a - b);
+        const wrong = rows.filter((r) => r.cls === "octave" || r.cls === "gross").map((r) => r.c).sort((a, b) => a - b);
+        cl.push([N, g[0], good.length, f3(good[0]), f3(quantile(good, 0.01)), f3(median(good)), wrong.length, f3(wrong[0]), f3(median(wrong)), f3(wrong[wrong.length - 1])]);
+      }
+      table(["Buffer", "Signals", "correct n", "min", "p01", "median", "wrong n", "min", "median", "max"], cl);
+
+      // 7. recommendation
+      const passing = NS.filter((N) => SRS.every((sr) => base.find((e) => e.N === N && e.sr === sr).allPass));
+      const recN = passing.length ? passing[0] : null;
+      const scopeNs = recN ? [recN] : NS;
+      // K: score = raw octave+gross errors on required signals, then on all signals (stress included).
+      // Among equally good K values the library default is preferred, never an arbitrary one.
+      const rawBadCount = (K, groups) => scopeNs.reduce((a, N) => { const s = stats(sel(K, N, null, groups), 0); return a + s.rawOctave + s.rawGross; }, 0);
+      const kScores = KS.map((K) => ({ K, req: rawBadCount(K, REQ), all: rawBadCount(K, ALL) }));
+      const kBest = kScores.reduce((b, s) => (s.req < b.req || (s.req === b.req && s.all < b.all) ? s : b));
+      const kEquivalent = kScores.filter((s) => s.req === kBest.req && s.all === kBest.all).map((s) => s.K);
+      const kTied = kEquivalent.length === KS.length;
+      const bestK = { K: kEquivalent.includes(baseK) ? baseK : kEquivalent[0], rawBad: kBest.req };
+      const kScoreText = kScores.map((s) => `K=${s.K.toFixed(2)}: ${s.req} required / ${s.all} all`).join("; ");
+      const lowestA = (groups) => AS.find((A) => scopeNs.every((N) => { const s = stats(sel(bestK.K, N, null, groups), A); return s.accOctave + s.accGross === 0; })) ?? null;
+      const aReq = lowestA(REQ), aAll = lowestA(ALL);
+      const rateAt = (A, groups) => A === null ? null : scopeNs.map((N) => stats(sel(bestK.K, N, null, groups), A).rate);
+      section("Recommendation (derived from these data only)");
+      // If no octave/gross error occurred anywhere for this K, A is not discriminated either.
+      const anyBadAtK = results.some((r) => r.K === bestK.K && scopeNs.includes(r.N) && (r.cls === "octave" || r.cls === "gross"));
+      const aTied = !anyBadAtK;
+      const rec = [
+        ["Buffer size", recN ? `${recN} samples (smallest meeting all criteria at both sample rates)` : `none of ${NS.join(", ")} meets all criteria at K=${baseK}, A=${baseA}; see the criteria table`],
+        ["Internal threshold K", (kTied
+          ? `not discriminated, keep the library default ${baseK.toFixed(2)}`
+          : `${bestK.K.toFixed(2)}${kEquivalent.length > 1 ? " (equivalent: " + kEquivalent.join(", ") + "; default preferred)" : ""}`) +
+          `. Raw octave+gross errors, buffers ${scopeNs.join("/")}: ${kScoreText}`],
+        ["Acceptance A (zero accepted octave/gross errors, required signals)", aTied
+          ? `not discriminated: no octave or gross error occurred at K=${bestK.K.toFixed(2)} in any tested condition, so this data cannot rank A by octave safety. Choose A from the accuracy-by-A table (detection rate versus accuracy), then confirm with a real guitar.`
+          : aReq === null ? "no value in the tested grid" : `${aReq.toFixed(2)}; detection rate clean ${rateAt(aReq, ["clean"]).map(pct).join("/")}, noisy ${rateAt(aReq, ["noisy"]).map(pct).join("/")}`],
+        ["Acceptance A (zero accepted octave/gross errors, required + stress)", aTied
+          ? "not discriminated (see above)"
+          : aAll === null ? "no value in the tested grid" : `${aAll.toFixed(2)}; detection rate required ${rateAt(aAll, REQ).map(pct).join("/")}`],
+      ];
+      table(["Item", "Result"], rec);
+      summary.recommendation = { bufferSize: recN, K: bestK.K, kEquivalent, kScores, A_required: aTied ? "not discriminated" : aReq, A_all: aTied ? "not discriminated" : aAll, passingBuffers: passing };
+
+      if (!kTied && (bestK.K !== baseK || (!aTied && aReq !== null && aReq !== baseA))) {
+        const A2 = (!aTied && aReq) || baseA;
+        section(`Criteria re-evaluated at the recommended K=${bestK.K.toFixed(2)}, A=${A2.toFixed(2)}`,
+          "Informational: K and A were chosen from the same data, so this is not independent confirmation.");
+        const re = evaluate(bestK.K, A2);
+        criteriaTable(re);
+        summary.criteriaRecommended = re.map((e) => ({ N: e.N, sr: e.sr, pass: e.allPass }));
+      }
+
+      // 8. worst cases
+      section("Worst cases (K=0.90, A=0.90, accepted, required signals)",
+        "All accepted octave or gross errors (max 25 shown), then the 15 largest |error| overall.");
+      const accReq = sel(baseK, null, null, REQ).filter((r) => isAccepted(r, baseA));
+      const fmt = (r) => [r.sig, midiToNoteName(r.midi).label, r.a4, r.sr, r.N, r.off, r.seed, r.trueF.toFixed(3), r.f.toFixed(3), f3(r.err), r.c.toFixed(4), r.cls];
+      const wc = accReq.filter((r) => r.cls === "octave" || r.cls === "gross").slice(0, 25).map(fmt);
+      const worst = accReq.slice().sort((a, b) => Math.abs(b.err) - Math.abs(a.err)).slice(0, 15).map(fmt);
+      const wh = ["Signal", "Note", "A4", "Rate", "Buffer", "Detune", "Seed", "True Hz", "Detected Hz", "Err (c)", "Clarity", "Class"];
+      table(wh, wc.length ? wc : [["none", "", "", "", "", "", "", "", "", "", "", ""]]);
+      table(wh, worst);
+
+      // 9. limitations
+      section("Limitations");
+      const ul = document.createElement("ul"); ul.className = "note";
+      ["Synthetic signals only: no pluck transient, no string inharmonicity, no body resonances, no microphone or room response.",
+       "Noise is white and stationary. Real rooms and handling noise are coloured and bursty.",
+       "Detune offsets are -30, 0 and +30 cents only; seeds are limited (3 for noisy signals, 1 otherwise).",
+       "The 2048 buffer holds only about 3.4 periods of D2 at 44.1 kHz, which is marginal for the lowest notes.",
+       "C4 compares the buffer duration only. End-to-end latency also includes hardware, browser and polling delays.",
+       "Thresholds K and A were chosen from the same data they are evaluated on.",
+       "Provisional targets (detection rates, 100 ms) are not guarantees for real instruments."]
+        .forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+      out.appendChild(ul);
+
+      // status and machine-readable summary
+      const meets = passing.length ? `buffers meeting all criteria: ${passing.join(", ")}` : "no buffer meets all criteria";
+      statusEl.textContent = `DONE in ${runtimeS.toFixed(1)} s. Self-check failures: ${selfFail}. ${meets}. Digest ${digest}.`;
+      document.title = `DONE - ${meets} - Pitchy accuracy test`;
+      summary.selfCheckFailures = selfFail;
+      const jsonEl = document.getElementById("json");
+      jsonEl.textContent = JSON.stringify(summary);
+      jsonEl.id = "json";
+    }
+
+    // ---- CSV export (raw results from memory; nothing is stored) ---------
+    document.getElementById("csv").addEventListener("click", () => {
+      const head = "signal,group,note,a4,sampleRate,buffer,detuneCents,seed,K,trueHz,detectedHz,errCents,clarity,class\n";
+      const body = results.map((r) => [r.sig, r.group, midiToNoteName(r.midi).label, r.a4, r.sr, r.N, r.off, r.seed, r.K,
+        r.trueF.toFixed(4), r.f.toFixed(4), r.err === null ? "" : r.err.toFixed(4), r.c.toFixed(5), r.cls].join(",")).join("\n");
+      const url = URL.createObjectURL(new Blob([head + body], { type: "text/csv" }));
+      const a = document.createElement("a"); a.href = url; a.download = "pitchy-accuracy.csv"; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("run").addEventListener("click", run);
+    if (new URLSearchParams(location.search).has("auto")) run();
+  </script>
+</body>
+</html>
