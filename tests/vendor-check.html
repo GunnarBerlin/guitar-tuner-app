@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Vendor import check</title>
+</head>
+<body>
+  <h1>Vendor import check</h1>
+  <p>Imports the local vendored Pitchy and fft.js as ES modules and runs one detection on a synthetic 110 Hz sine.</p>
+  <pre id="out">Running...</pre>
+  <script type="module">
+    import { PitchDetector } from "../vendor/pitchy.js";
+
+    const out = document.getElementById("out");
+    const lines = [];
+    let ok = true;
+    const check = (name, pass, detail) => {
+      ok = ok && pass;
+      lines.push((pass ? "PASS " : "FAIL ") + name + (detail ? " - " + detail : ""));
+    };
+
+    try {
+      const sampleRate = 48000;
+      const size = 4096;
+      const f0 = 110;
+      const buf = new Float32Array(size);
+      for (let i = 0; i < size; i++) buf[i] = 0.5 * Math.sin(2 * Math.PI * f0 * i / sampleRate);
+
+      const detector = PitchDetector.forFloat32Array(size);
+      const [pitch, clarity] = detector.findPitch(buf, sampleRate);
+
+      check("PitchDetector imported", typeof PitchDetector === "function");
+      check("pitch ~110 Hz", Math.abs(pitch - f0) < 0.1, pitch.toFixed(4) + " Hz");
+      check("clarity > 0.99", clarity > 0.99, clarity.toFixed(4));
+    } catch (e) {
+      check("no exception", false, String(e));
+    }
+
+    lines.push(ok ? "ALL PASSED" : "FAILED");
+    out.textContent = lines.join("\n");
+    document.title = (ok ? "PASS" : "FAIL") + " - Vendor import check";
+  </script>
+</body>
+</html>
