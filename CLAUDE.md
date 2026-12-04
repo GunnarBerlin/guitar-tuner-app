@@ -38,15 +38,14 @@ suitable for real-world use by guitarists.
 
 ### Reference Frequency
 
-- A4 = 440 Hz or 432 Hz
+- A4 = 440 Hz (default) or 432 Hz
 - Apply the selected reference frequency consistently
   to both operating modes
 
 ### Tuning Presets
 
-- Standard tuning
-- Common alternative tunings, including Drop D,
-  Open E and Open G
+- Built-in: Standard, Drop D, Open E Major, Open G Minor
+  (definitions in `presets.js`)
 - Selecting a preset updates all six target notes
 - Built-in presets cannot be edited or deleted
 - Custom presets can be created, selected, edited and deleted
@@ -56,27 +55,41 @@ suitable for real-world use by guitarists.
 
 ### Persistence
 
-Store the following in localStorage:
+localStorage keys (all prefixed `guitarTuner.`):
 
-- Custom tuning presets
-- Last selected tuning preset
-- Selected reference frequency
-- Last selected reference tone volume
+- `customPresets` – custom tuning presets
+- `preset` – last selected tuning preset
+- `a4` – selected reference frequency
+- `volume` – last selected reference tone volume
+- `theme` – Stage/Studio theme
 
 Do not store audio recordings or sensitive information.
 
 ## Audio and Technical Requirements
 
-- Use an established open-source pitch detection algorithm
-- Evaluate accuracy, latency and signal clarity
-- Verify the licence before integrating third-party code
 - Request microphone permission only when required
 - Initialize or resume the AudioContext through an explicit
   user interaction using a Start button
 - Support mobile browsers, particularly iOS Safari
-- Request disabled automatic gain control, noise suppression
-  and echo cancellation where supported
 - Process audio locally without external transmission
+
+## Technical Decisions
+
+- **Pitch detection:** Pitchy 4.1.0 (McLeod pitch method) with fft.js 4.0.4,
+  both MIT. Accuracy was validated with synthetic signals (`tests/accuracy.html`).
+- **Vendored libraries:** local pinned copies in `vendor/`, no CDN. Each file
+  differs from the original by one import/export line. Do not edit by hand;
+  for upgrades follow `vendor/README.md`.
+- **Microphone:** mono `getUserMedia` with automatic gain control, noise
+  suppression and echo cancellation requested off; the settings actually
+  applied by the browser are checked and shown.
+- **Note spelling:** sharps everywhere except "Bb" in Open G Minor.
+- **Reference tone volume:** default 30% (`DEFAULT_VOLUME` in `presets.js`,
+  matching the generator default of 0.3 in `tone.js`).
+- **Storage:** every localStorage access tolerates missing or blocked
+  storage and falls back to defaults.
+- **Theme:** dark "Stage" (default) and light "Studio", applied before
+  first paint to avoid a flash.
 
 ## User Interface
 
@@ -85,27 +98,6 @@ Do not store audio recordings or sensitive information.
 - Clear visual hierarchy and consistent styling
 - Accessible controls and readable contrast
 - Prioritize functionality and usability before visual polish
-
-## Development and Testing
-
-- Test through a local web server using localhost
-- Do not rely on opening index.html directly via file://
-- Deploy and test on GitHub Pages using HTTPS
-- Develop and verify one feature at a time
-- Prioritize pitch detection accuracy
-- Do not introduce additional dependencies without approval
-- Do not implement unrelated features without approval
-- Explain proposed changes before implementation
-
-## Version 1.0 Status
-
-All core features above are implemented.
-
-Completed stretch feature:
-
-- Stage/Studio theme switch (dark "Stage" default, light "Studio").
-  The choice is saved in localStorage (`guitarTuner.theme`) and
-  applied before first paint to avoid a flash.
 
 ## File Structure
 
@@ -118,10 +110,43 @@ Completed stretch feature:
   localStorage persistence (no DOM, no audio)
 - `tone.js` – reference tone generator (sine oscillator, fade and
   volume GainNodes)
-- `vendor/` – pinned local copies of Pitchy 4.1.0 and fft.js 4.0.4
-  (MIT, licences and sources documented in `vendor/README.md`)
-- `tests/` – browser test pages (accuracy, presets, selftest,
-  vendor check), run through the local web server
+- `vendor/` – Pitchy and fft.js (licences and sources in `vendor/README.md`)
+- `tests/` – browser test pages (accuracy, presets, selftest, vendor check)
+
+## Working Rules
+
+- Explain proposed changes before implementation; keep plans and
+  reports concise.
+- Develop and verify one feature at a time.
+- Do not introduce additional dependencies or unrelated features
+  without approval.
+- Prioritize pitch detection accuracy.
+- Keep testing proportional to the complexity and risk of the task.
+- Test through a local web server (localhost), not via `file://`.
+- After each deployment to GitHub Pages, verify the live application
+  over HTTPS (microphone, reference tones, persistence).
+- Test pages in `tests/` are regression tools: run the relevant one
+  when changing pitch logic or presets. Extensive benchmarks, parameter
+  sweeps and optimization studies are not required for every change
+  unless explicitly requested.
+- Prefer practical user testing for visual and UX changes.
+- Read only relevant file sections; avoid re-reading unchanged files.
+
+## Status (Version 1.0)
+
+All core features and the theme switch are implemented. The app is live on
+GitHub Pages: https://gunnarberlin.github.io/guitar-tuner-app/
+
+Open:
+
+- Verify on a real iOS Safari device (not yet documented as tested)
+
+## Known Issues
+
+Reported observations that still need to be reproduced:
+
+- Low-frequency reference tones are difficult to hear.
+- Audio continues playing when leaving the application.
 
 ## Future Extensions
 
@@ -130,15 +155,3 @@ Not part of version 1.0:
 - Creative Tuning Generator
 - Tuning preset import and export
 - Favourite presets
-
-## Development Efficiency
-
-- Keep implementation plans concise and focused.
-- Prioritize working features over unnecessary optimization.
-- Keep testing proportional to the complexity and risk of the task.
-- Avoid extensive parameter sweeps, synthetic benchmarks and
-  optimization studies unless explicitly requested.
-- Prefer practical user testing for visual and UX changes.
-- Read only relevant file sections using offset and limit.
-- Avoid repeatedly reading entire unchanged files.
-- Keep implementation reports concise.
