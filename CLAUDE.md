@@ -28,7 +28,8 @@ suitable for real-world use by guitarists.
 
 ### Reference Tone Mode
 
-- Sine wave generator for tuning by ear
+- Harmonic-enriched tone generator for tuning by ear (exact fundamental
+  plus harmonics 2-6, see Technical Decisions)
 - Six direct-access buttons, one for each guitar string
 - Target frequencies follow the selected tuning preset
 - Microphone analysis and tone generation must be mutually exclusive
@@ -86,6 +87,25 @@ Do not store audio recordings or sensitive information.
 - **Note spelling:** sharps everywhere except "Bb" in Open G Minor.
 - **Reference tone volume:** default 30% (`DEFAULT_VOLUME` in `presets.js`,
   matching the generator default of 0.3 in `tone.js`).
+- **Reference tone waveform:** a `PeriodicWave` with default normalization
+  instead of a pure sine, so small smartphone speakers can reproduce the
+  upper partials of low strings. Sine-phase coefficients (`WAVE_IMAG` in
+  `tone.js`, index 0 = DC): `[0, 1.0, 0.5, 0.35, 0.25, 0.15, 0.10]`, i.e.
+  fundamental plus harmonics 2-6; `WAVE_REAL` is all zeros. All partials are
+  exact integer multiples, so the fundamental stays at the target frequency.
+  Normalization puts the fundamental at about 63.2% of the former sine
+  amplitude (about -4 dB).
+- **Reference tone gain curve:** `gainFor(v) = v^GAIN_EXPONENT` with
+  `GAIN_EXPONENT = 0.9595` (input clamped to 0..1), replacing the former
+  `v²`. 0% gives 0, 100% gives 1; the 30% default gives gain 0.315.
+- **Reference tone string compensation:** `STRING_COMP_DB = [4, 3, 2, 0, 0, -1.84]`
+  in `script.js`, in dB by string index from low E (index 0) to high E
+  (index 5), applied by position so it also follows alternative presets.
+  Passed as `tone.play(freq, compDb)`. Master gain is
+  `min(1, gainFor(volume) * compensation)`: it is capped at 1, so the output
+  cannot clip at any volume, and the boost of the low strings fades out at
+  high volumes (low E: full boost up to about 62% slider). Values were
+  chosen by listening on a smartphone, not by measurement.
 - **Storage:** every localStorage access tolerates missing or blocked
   storage and falls back to defaults.
 - **Theme:** dark "Stage" (default) and light "Studio", applied before
@@ -108,8 +128,8 @@ Do not store audio recordings or sensitive information.
 - `pitch-math.js` – pure helpers for note, frequency and cents maths
 - `presets.js` – built-in and custom presets, validation,
   localStorage persistence (no DOM, no audio)
-- `tone.js` – reference tone generator (sine oscillator, fade and
-  volume GainNodes)
+- `tone.js` – reference tone generator (harmonic PeriodicWave oscillator,
+  fade and volume GainNodes, gain curve and string compensation cap)
 - `vendor/` – Pitchy and fft.js (licences and sources in `vendor/README.md`)
 - `tests/` – browser test pages (accuracy, presets, selftest, vendor check)
 
@@ -145,7 +165,6 @@ Open:
 
 Reported observations that still need to be reproduced:
 
-- Low-frequency reference tones are difficult to hear.
 - Audio continues playing when leaving the application.
 
 ## Future Extensions

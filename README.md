@@ -8,7 +8,7 @@ no build step, no backend. All audio is processed locally in your browser.
 ## Features
 
 - Real-time microphone pitch detection with needle display, note, frequency and cents deviation
-- Reference tone mode: sine tones for all six strings with volume control
+- Reference tone mode: reference tones for all six strings (exact fundamental plus upper harmonics, audible on small phone speakers) with volume control
 - Tuning presets: Standard, Drop D, Open E Major, Open G Minor, plus custom presets
 - Reference pitch A4 = 440 Hz or 432 Hz
 - Stage (dark) and Studio (light) themes

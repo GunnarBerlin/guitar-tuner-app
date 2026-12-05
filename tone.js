@@ -1,4 +1,6 @@
-// Reference tone generator: one sine oscillator -> fade gain -> volume gain -> speakers.
+// Reference tone generator: one harmonic-rich oscillator -> fade gain -> volume gain -> speakers.
+// The waveform is the exact fundamental plus harmonics 2-6 (integer multiples), so small phone
+// speakers can reproduce the upper partials of low strings. The fundamental stays at the target Hz.
 // The oscillator is created once and never restarted; "stop" only fades the gain to zero.
 // That makes overlapping tones impossible and keeps every start/stop/switch click-free.
 // No DOM access. Create and call play() from a user gesture (required by iOS Safari).
@@ -9,25 +11,34 @@ const FADE_OUT_FAST_S = 0.008;
 const GLIDE_S = 0.008;       // frequency change when switching strings
 const VOLUME_S = 0.02;       // smooths slider movement (no zipper noise)
 
+// Sine-phase partial amplitudes: index 0 = DC (0), 1 = fundamental, 2..6 = harmonics.
+const WAVE_REAL = new Float32Array([0, 0, 0, 0, 0, 0, 0]);
+const WAVE_IMAG = new Float32Array([0, 1.0, 0.5, 0.35, 0.25, 0.15, 0.10]);
+
+const GAIN_EXPONENT = 0.9595; // ln(0.315) / ln(0.3): 30% slider -> gain 0.315
+
 export function createToneGenerator(initialVolume = 0.3) {
   let ctx = null, osc = null, fade = null, master = null;
   let volume = initialVolume;
   let playing = false;
   let freq = 0;
+  let comp = 1;                // per-string compensation, linear factor (1 = none)
 
-  // Slider value 0..1 -> gain. Squared: a gentler, more natural loudness curve.
-  const gainFor = (v) => v * v;
+  // Slider value 0..1 -> gain. Power curve, clamped: 0 -> 0, 1 -> 1, monotonic; 0.3 -> ~0.315.
+  const gainFor = (v) => Math.pow(Math.min(1, Math.max(0, v)), GAIN_EXPONENT);
+  // Volume gain with string compensation, capped at 1 so the output can never clip.
+  const masterGain = () => Math.min(1, gainFor(volume) * comp);
 
   function ensure() {
     if (ctx) return;
     const AudioCtx = window.AudioContext || window["webkitAudioContext"];
     ctx = new AudioCtx();
     master = ctx.createGain();
-    master.gain.value = gainFor(volume);
+    master.gain.value = masterGain();
     fade = ctx.createGain();
     fade.gain.value = 0;
     osc = ctx.createOscillator();
-    osc.type = "sine";
+    osc.setPeriodicWave(ctx.createPeriodicWave(WAVE_REAL, WAVE_IMAG)); // normalized by default
     osc.connect(fade).connect(master).connect(ctx.destination);
     osc.start();
   }
@@ -37,10 +48,13 @@ export function createToneGenerator(initialVolume = 0.3) {
     get frequency() { return freq; },
 
     // Start the tone, or switch to another frequency if one is already playing.
-    play(f) {
+    // compDb: optional level compensation for this string in dB (smoothed like the volume).
+    play(f, compDb = 0) {
+      comp = Math.pow(10, compDb / 20);
       ensure();
       if (ctx.state !== "running") ctx.resume().catch(() => {});
       const t = ctx.currentTime;
+      master.gain.setTargetAtTime(masterGain(), t, VOLUME_S);
       if (!playing) osc.frequency.setValueAtTime(f, t);
       else osc.frequency.setTargetAtTime(f, t, GLIDE_S);
       fade.gain.cancelScheduledValues(t);
@@ -65,7 +79,7 @@ export function createToneGenerator(initialVolume = 0.3) {
 
     setVolume(v) {
       volume = v;
-      if (ctx) master.gain.setTargetAtTime(gainFor(v), ctx.currentTime, VOLUME_S);
+      if (ctx) master.gain.setTargetAtTime(masterGain(), ctx.currentTime, VOLUME_S);
     },
 
     // Fade out, then release the audio context.
@@ -75,6 +89,7 @@ export function createToneGenerator(initialVolume = 0.3) {
       this.stop(true);
       ctx = osc = fade = master = null;
       playing = false;
+      comp = 1;
       setTimeout(() => { try { o.stop(); } catch (e) { /* already stopped */ } c.close().catch(() => {}); }, 120);
     },
   };

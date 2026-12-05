@@ -520,6 +520,9 @@ const toneEl = { strings: $("strings"), volume: $("volume"), volumeOut: $("volum
 const stringMidi = (i) => currentPreset().midi[i];
 const stringLabel = (i) => noteLabel(stringMidi(i));
 const stringFreq = (i) => midiToFrequency(stringMidi(i), a4());
+// Reference-tone level compensation per string position (low to high), in dB.
+// Applies to whatever note the preset puts on that string; capped at gain 1 in tone.js.
+const STRING_COMP_DB = [4, 3, 2, 0, 0, -1.84];
 
 function buildStrings() {
   for (let i = 0; i < 6; i++) {
@@ -549,7 +552,7 @@ function toggleString(i) {
   if (mode !== "tone") return;
   if (i === activeString) { stopTone(); return; }
   activeString = i;
-  tone.play(stringFreq(i));      // starts the tone, or glides to the new string: never two tones
+  tone.play(stringFreq(i), STRING_COMP_DB[i]);      // starts the tone, or glides to the new string: never two tones
   paintStrings();
 }
 function stopTone(fast = false) {
