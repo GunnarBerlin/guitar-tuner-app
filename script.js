@@ -788,7 +788,12 @@ pEl.form.addEventListener("submit", submitForm);          // Enter in the name f
 pEl.cancel.addEventListener("click", resetForm);
 document.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener("change", () => applyTheme(r.value, true)));
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && audio && audio.ctx.state !== "running") audio.ctx.resume().catch(() => {});
+  if (document.hidden) {
+    if (activeString >= 0) stopTone(true);   // reset buttons and status, fast fade
+    tone.dispose();                          // release the tone's AudioContext; never auto-resumes
+    return;
+  }
+  if (audio && audio.ctx.state !== "running") audio.ctx.resume().catch(() => {});
 });
 window.addEventListener("pagehide", () => { stop(); tone.dispose(); });
 

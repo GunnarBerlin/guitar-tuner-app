@@ -10,6 +10,7 @@ const FADE_OUT_S = 0.02;
 const FADE_OUT_FAST_S = 0.008;
 const GLIDE_S = 0.008;       // frequency change when switching strings
 const VOLUME_S = 0.02;       // smooths slider movement (no zipper noise)
+const DISPOSE_FADE_S = 0.006; // linear ramp that reaches exactly 0 before the context is closed
 
 // Sine-phase partial amplitudes: index 0 = DC (0), 1 = fundamental, 2..6 = harmonics.
 const WAVE_REAL = new Float32Array([0, 0, 0, 0, 0, 0, 0]);
@@ -86,11 +87,14 @@ export function createToneGenerator(initialVolume = 0.3) {
     dispose() {
       if (!ctx) return;
       const c = ctx, o = osc;
-      this.stop(true);
+      const t = ctx.currentTime, g = fade.gain.value;   // read the current gain before cancelling
+      fade.gain.cancelScheduledValues(t);
+      fade.gain.setValueAtTime(g, t);                    // anchor: no jump when interrupting a fade
+      fade.gain.linearRampToValueAtTime(0, t + DISPOSE_FADE_S);
       ctx = osc = fade = master = null;
       playing = false;
       comp = 1;
-      setTimeout(() => { try { o.stop(); } catch (e) { /* already stopped */ } c.close().catch(() => {}); }, 120);
+      setTimeout(() => { try { o.stop(); } catch (e) { /* already stopped */ } c.close().catch(() => {}); }, 40);
     },
   };
 }
