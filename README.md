@@ -8,8 +8,10 @@ no build step, no backend. All audio is processed locally in your browser.
 ## Features
 
 - Real-time microphone pitch detection with needle display, note, frequency and cents deviation
-- Reference tone mode: reference tones for all six strings (exact fundamental plus upper harmonics, audible on small phone speakers) with volume control
-- Tuning presets: Standard, Drop D, Open E Major, Open G Minor, plus custom presets
+- Reference tone mode: reference tones for all six strings (exact fundamental plus upper harmonics, audible on small phone speakers) with volume control.
+  The reference tone stops automatically when the page becomes hidden (e.g. when switching apps or tabs) and never resumes automatically.
+  Tapping the active "Reference tone" button again stops a playing tone
+- Tuning presets: Standard, Drop D, Open E Major, Open G Minor, plus custom presets, chosen from a themed dropdown (built-in and custom groups, notes shown, selected preset marked with a checkmark, keyboard accessible)
 - Reference pitch A4 = 440 Hz or 432 Hz
 - Stage (dark) and Studio (light) themes
 - Settings are saved in your browser (localStorage)
@@ -28,6 +30,11 @@ npx serve .
 Then open the printed localhost address (usually http://localhost:3000).
 Any other static file server works too, e.g. `python -m http.server 8000`
 if Python is installed.
+
+Microphone access requires a secure context: HTTPS (such as the GitHub Pages
+link above) or `localhost`. A plain HTTP address on a local network is not a
+secure context, so the browser does not offer the microphone there; reference
+tones still work.
 
 ## Third-party libraries
 
