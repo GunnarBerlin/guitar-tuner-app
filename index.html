@@ -37,8 +37,15 @@
 
     <main>
       <div class="tuning">
-        <label for="preset" class="tuning-label">Tuning</label>
-        <select id="preset" class="tuning-select"></select>
+        <label for="preset" id="preset-label" class="tuning-label">Tuning</label>
+        <div class="dd" id="preset-dd">
+          <button id="preset" class="dd-trigger" type="button" aria-haspopup="listbox" aria-expanded="false"
+                  aria-labelledby="preset-label preset-value">
+            <span class="dd-value" id="preset-value"></span>
+            <span class="dd-chevron" aria-hidden="true"></span>
+          </button>
+          <div id="preset-list" class="dd-list" role="listbox" tabindex="0" aria-labelledby="preset-label" hidden></div>
+        </div>
       </div>
 
       <section class="tuner tuner-only" id="tuner" data-state="off" aria-label="Tuner">

@@ -583,7 +583,7 @@ function setMode(next) {
 // Selector, target-note chips and the custom tuning manager. User-defined text is only ever
 // written with textContent, never as HTML. Detection itself stays chromatic.
 const pEl = {
-  select: $("preset"), targets: $("targets"), list: $("custom-list"), empty: $("custom-empty"),
+  targets: $("targets"), list: $("custom-list"), empty: $("custom-empty"),
   form: $("preset-form"), title: $("form-title"), name: $("preset-name"), grid: $("note-grid"),
   error: $("form-error"), save: $("form-save"), cancel: $("form-cancel"), manage: $("manage"),
 };
@@ -621,22 +621,91 @@ function renderTargets() {
   });
   markTarget(hitIdx);
 }
+// Tuning dropdown: a custom listbox. The listbox itself holds focus and exposes the keyboard-active
+// option through aria-activedescendant; aria-selected marks the real selection (the checkmark).
+const dd = { root: $("preset-dd"), trigger: $("preset"), value: $("preset-value"), list: $("preset-list") };
+let ddOptions = [];         // option elements in display order
+let ddActive = -1;          // keyboard/hover-active option, separate from the selected preset
+const ddIsOpen = () => !dd.list.hidden;
+const ddAt = (e) => ddOptions.indexOf(e.target.closest(".dd-option"));
+
 function renderSelect() {
-  pEl.select.textContent = "";
+  dd.list.textContent = "";
+  ddOptions = [];
+  const current = currentPreset();
   const groups = [["Built-in", presets.filter((p) => p.builtIn)], ["Custom", customPresets()]];
-  groups.forEach(([label, list]) => {
+  groups.forEach(([label, list], gi) => {
     if (!list.length) return;
-    const g = document.createElement("optgroup");
-    g.label = label;
+    const g = document.createElement("div");
+    g.setAttribute("role", "group");
+    const h = document.createElement("div");
+    h.className = "dd-group-label";
+    h.id = "preset-group-" + gi;
+    h.textContent = label;
+    g.setAttribute("aria-labelledby", h.id);
+    g.appendChild(h);
     list.forEach((p) => {
-      const o = document.createElement("option");
-      o.value = p.id;
-      o.textContent = p.name + " (" + notesText(p) + ")";
+      const o = document.createElement("div");
+      o.className = "dd-option";
+      o.id = "preset-opt-" + ddOptions.length;          // index-based, never user text
+      o.setAttribute("role", "option");
+      o.setAttribute("aria-selected", p.id === current.id ? "true" : "false");
+      o.dataset.id = p.id;
+      const text = document.createElement("span");
+      text.className = "dd-text";
+      const name = document.createElement("span");
+      name.className = "dd-name";
+      name.textContent = p.name;
+      const notes = document.createElement("span");
+      notes.className = "dd-notes";
+      notes.textContent = notesText(p);
+      text.append(name, notes);
+      const check = document.createElement("span");
+      check.className = "dd-check";
+      check.setAttribute("aria-hidden", "true");
+      o.append(text, check);
       g.appendChild(o);
+      ddOptions.push(o);
     });
-    pEl.select.appendChild(g);
+    dd.list.appendChild(g);
   });
-  pEl.select.value = presetId;
+  dd.value.textContent = current.name;
+  if (ddIsOpen()) setActive(Math.max(0, ddOptions.findIndex((o) => o.dataset.id === current.id)));
+}
+function setActive(i, scroll = true) {
+  ddActive = i;
+  ddOptions.forEach((o, k) => o.classList.toggle("is-active", k === i));
+  if (i < 0) { dd.list.removeAttribute("aria-activedescendant"); return; }
+  const o = ddOptions[i];
+  dd.list.setAttribute("aria-activedescendant", o.id);
+  if (!scroll) return;
+  // scroll the list only (not the page); show the group heading when reaching a group's first entry
+  const first = o.previousElementSibling && o.previousElementSibling.classList.contains("dd-group-label");
+  const top = first ? o.parentElement.offsetTop : o.offsetTop;
+  if (top < dd.list.scrollTop) dd.list.scrollTop = top;
+  else if (o.offsetTop + o.offsetHeight > dd.list.scrollTop + dd.list.clientHeight) {
+    dd.list.scrollTop = o.offsetTop + o.offsetHeight - dd.list.clientHeight;
+  }
+}
+function openMenu() {
+  if (ddIsOpen() || !ddOptions.length) return;
+  dd.list.hidden = false;
+  dd.trigger.setAttribute("aria-expanded", "true");
+  setActive(Math.max(0, ddOptions.findIndex((o) => o.getAttribute("aria-selected") === "true")));
+  dd.list.focus({ preventScroll: true });
+}
+function closeMenu(restoreFocus) {
+  if (!ddIsOpen()) return;
+  dd.list.hidden = true;
+  dd.trigger.setAttribute("aria-expanded", "false");
+  setActive(-1);
+  if (restoreFocus) dd.trigger.focus();
+}
+function chooseOption(i) {
+  const o = ddOptions[i];
+  if (!o) return;
+  closeMenu(true);
+  if (o.dataset.id !== currentPreset().id) selectPreset(o.dataset.id);   // existing selection logic
 }
 function renderCustomList() {
   const list = customPresets();
@@ -776,6 +845,10 @@ document.querySelectorAll('input[name="a4"]').forEach((r) => r.addEventListener(
 }));
 buildStrings();
 document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener("change", () => setMode(r.value)));
+// Clicking "Reference tone" again while it is already active stops a playing tone (no mode change).
+document.querySelector('input[name="mode"][value="tone"]').addEventListener("click", () => {
+  if (mode === "tone" && activeString >= 0) stopTone(true);
+});
 toneEl.volume.addEventListener("input", () => {
   const v = Number(toneEl.volume.value);
   toneEl.volumeOut.textContent = v + "%";
@@ -783,7 +856,30 @@ toneEl.volume.addEventListener("input", () => {
 });
 toneEl.volume.addEventListener("change", () => saveVolume(Number(toneEl.volume.value)));
 toneEl.stop.addEventListener("click", () => stopTone(true));
-pEl.select.addEventListener("change", () => selectPreset(pEl.select.value));
+dd.trigger.addEventListener("click", () => { if (ddIsOpen()) closeMenu(true); else openMenu(); });
+dd.trigger.addEventListener("mousedown", (e) => { if (ddIsOpen()) e.preventDefault(); });   // keep focus (Safari)
+dd.trigger.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); openMenu(); }
+});
+dd.list.addEventListener("keydown", (e) => {
+  const last = ddOptions.length - 1;
+  switch (e.key) {
+    case "ArrowDown": setActive(Math.min(last, ddActive + 1)); break;
+    case "ArrowUp": setActive(Math.max(0, ddActive - 1)); break;
+    case "Home": setActive(0); break;
+    case "End": setActive(last); break;
+    case "Enter": case " ": chooseOption(ddActive); break;
+    case "Escape": closeMenu(true); break;
+    case "Tab": closeMenu(true); return;               // focus returns to the trigger, Tab then moves on
+    default: return;
+  }
+  e.preventDefault();
+});
+dd.list.addEventListener("mousedown", (e) => e.preventDefault());   // clicking an option must not blur the list
+dd.list.addEventListener("mouseover", (e) => { const i = ddAt(e); if (i >= 0 && i !== ddActive) setActive(i, false); });
+dd.list.addEventListener("click", (e) => { const i = ddAt(e); if (i >= 0) chooseOption(i); });
+dd.list.addEventListener("focusout", (e) => { if (!dd.root.contains(e.relatedTarget)) closeMenu(false); });
+document.addEventListener("pointerdown", (e) => { if (ddIsOpen() && !dd.root.contains(e.target)) closeMenu(false); });
 pEl.form.addEventListener("submit", submitForm);          // Enter in the name field submits
 pEl.cancel.addEventListener("click", resetForm);
 document.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener("change", () => applyTheme(r.value, true)));
