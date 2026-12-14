@@ -317,6 +317,10 @@ button, input { font: inherit; }
 .unit { font-size: 0.55em; font-weight: 500; color: var(--muted); }
 .metric-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.14em; }
 
+.target-row { display: flex; justify-content: center; align-items: baseline; gap: 0.5rem; width: fit-content; min-width: 14rem; min-height: 2.1rem; box-sizing: border-box; margin: 0.45rem auto 0; padding: 0.3rem 0.9rem; border: 1px solid var(--muted); border-radius: 999px; font-size: 1rem; }
+.target-key { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.14em; }
+.target-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+
 /* ---------- controls ---------- */
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1rem; margin: 0.95rem 0.25rem 0.3rem; }
 .mic-btn {

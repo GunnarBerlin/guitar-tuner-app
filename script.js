@@ -263,7 +263,7 @@ function showReading(n, f, clarity) {
   el.octave.textContent = n.octave;
   el.cents.textContent = c === 0 ? "0.0" : (c > 0 ? "+" : "") + c.toFixed(1);   // never "-0.0"
   el.freq.textContent = f.toFixed(2);
-  el.target.textContent = stringLabel(n.targetIdx) + " · " + n.targetFreq.toFixed(2);
+  el.target.textContent = stringLabel(n.targetIdx) + " · " + n.targetFreq.toFixed(2) + " Hz";
   el.clarity.textContent = clarity === null ? DASH : clarity.toFixed(3);
   setTunerState(c < -IN_TUNE_CENTS ? "flat" : c > IN_TUNE_CENTS ? "sharp" : "intune");
   setLeds(c);
