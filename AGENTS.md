@@ -1,0 +1,183 @@
+# AGENTS.md – Commands and working flow
+
+For Claude, Codex and Gemini (Antigravity). Roles and models are in `TEAM.md`, hard limits in `RULES.md`, the project overview in `CLAUDE.md`.
+
+## The project in 5 lines
+
+- Browser guitar tuner: microphone pitch detection plus a reference tone mode.
+- Plain HTML, CSS and ES-module JavaScript with the Web Audio API.
+- No framework, backend, database, build step or `package.json`.
+- Pitchy and fft.js are vendored in `vendor/`.
+- Live on GitHub Pages from `main`: any push to `main` goes live.
+- File map: see "Folder map" in `CLAUDE.md`.
+
+## Commands (documented, not verified)
+
+None of these has been run as part of onboarding. They become verified results only when a work package reports them as run.
+
+- Local server (needed for the microphone, never use `file://`): `python -m http.server 8000`, then open `http://localhost:8000/`.
+- Regression pages, opened on localhost:
+  - `tests/accuracy.html` when pitch logic changes
+  - `tests/presets.html` when presets or their storage change
+  - `tests/selftest.html` as the general self-test
+  - `tests/vendor-check.html` when anything in `vendor/` is touched
+- Read-only Git check: `git --no-optional-locks status --porcelain`
+- There is no build, lint or package install step.
+
+## Working flow
+
+1. The Chief explains the plan; the Director approves it together with its explicit permissions.
+2. The Chief explicitly instructs every worker, in its task prompt, to read the relevant project documentation before starting: at least `AGENTS.md` (including Behaviour requirements and Technical decisions), `RULES.md`, and `CLAUDE.md` for the folder map. Workers do not reliably load these on their own. Workers implement in their own Orca worktrees on feature branches.
+3. Tests on localhost, then a cross-vendor review of the diff, then `security-check`. Corrections follow until all three are clean.
+4. The Chief integrates on the approved development branch and updates the docs.
+5. One consolidated report to the Director when the whole work package is ready for acceptance.
+6. Merge into `main`: separate Director approval. Push: another separate approval. Then verify the live site over HTTPS (microphone, reference tones, persistence).
+
+### Bounded autonomous development
+
+After the Director approves a development plan and its explicit permissions, the Chief coordinates implementation, testing, cross-vendor reviews, corrections, integration on an approved development branch and documentation without unnecessary intermediate approvals. Local commits inside the approved work package may be authorized upfront in that plan. Security checks run before committing and before merging. Merging into `main` and pushing stay separate, mandatory Director approvals.
+
+### Parallel work
+
+Independent tasks may run in parallel, each with a clear owner and its own worktree. Routine worker coordination is the Chief's responsibility.
+
+### Resource-aware allocation
+
+Quota use reported on 2026-12-17 was Claude 3%, Codex 65%, Antigravity 82%. These are temporary values, not project settings. Prefer Claude workers for implementation where appropriate, and keep Codex and Antigravity capacity for focused cross-vendor reviews. The Chief may redistribute approved tasks among the configured agents if a quota runs out. Cross-vendor review is never waived, and no new providers, subscriptions or costs are added without Director approval.
+
+### Real-device checks
+
+For changes that touch audio or microphone behaviour, the Chief gives the Director a short checklist and the Director confirms on their devices before the push. iOS Safari stays an open item unless a bug involves it.
+
+### Per agent
+
+- Claude (Chief and workers): reads `CLAUDE.md` with its imports.
+- Codex and Gemini (Antigravity): read this file first, as the Chief instructs in the task prompt. They work in their own worktree, never merge into `main` and never push.
+
+
+## Behaviour requirements
+
+Moved verbatim from the previous `CLAUDE.md` (Core Features, Audio and Technical Requirements, User Interface). These must keep working; see `RULES.md`.
+
+### Tuner Mode
+
+- Real-time microphone-based pitch detection
+- Large, prominent graphical needle display
+- Display detected note, frequency and target note
+- Display pitch deviation in cents
+- Clear indication: flat, in tune or sharp
+- Stable, accurate and responsive visual feedback
+- The tuner display is the primary focus of the application
+
+### Reference Tone Mode
+
+- Harmonic-enriched tone generator for tuning by ear (exact fundamental
+  plus harmonics 2-6, see Technical Decisions)
+- Six direct-access buttons, one for each guitar string
+- Target frequencies follow the selected tuning preset
+- Microphone analysis and tone generation must be mutually exclusive
+- Dedicated volume slider using a Web Audio API GainNode
+- Moderate default output volume of 30%
+- Smooth fade-in and fade-out to avoid audible clicks
+- A playing tone is stopped when the page becomes hidden and never
+  resumes automatically
+- Clicking the already-selected Reference Tone mode button stops a
+  playing tone (the mode stays selected)
+
+### Reference Frequency
+
+- A4 = 440 Hz (default) or 432 Hz
+- Apply the selected reference frequency consistently
+  to both operating modes
+
+### Tuning Presets
+
+- Built-in: Standard, Drop D, Open E Major, Open G Minor
+  (definitions in `presets.js`)
+- Selecting a preset updates all six target notes
+- Built-in presets cannot be edited or deleted
+- Custom presets can be created, selected, edited and deleted
+- Reject empty or invalid submissions
+- Provide a meaningful empty state
+- Support Enter to save a new preset
+- The selector is a custom themed dropdown (a listbox, not a native
+  select), shared by both modes: Built-in and Custom groups, preset name
+  plus notes, a checkmark on the selected preset, keyboard support
+
+
+### Audio and Technical Requirements
+
+- Request microphone permission only when required
+- Microphone access (`getUserMedia`) requires a secure context
+  (HTTPS or localhost)
+- Initialize or resume the AudioContext through an explicit
+  user interaction using a Start button
+- Support mobile browsers, particularly iOS Safari
+- Process audio locally without external transmission
+
+### User Interface
+
+- Responsive at 1280px and 375px viewport widths
+- Large, readable tuner display
+- Clear visual hierarchy and consistent styling
+- Accessible controls and readable contrast
+- Prioritize functionality and usability before visual polish
+
+## Technical Decisions
+
+- **Pitch detection:** Pitchy 4.1.0 (McLeod pitch method) with fft.js 4.0.4,
+  both MIT. Accuracy was validated with synthetic signals (`tests/accuracy.html`).
+- **Vendored libraries:** local pinned copies in `vendor/`, no CDN. Each file
+  differs from the original by one import/export line. Do not edit by hand;
+  for upgrades follow `vendor/README.md`.
+- **Microphone:** mono `getUserMedia` with automatic gain control, noise
+  suppression and echo cancellation requested off; the settings actually
+  applied by the browser are checked and shown.
+- **Note spelling:** sharps everywhere except "Bb" in Open G Minor.
+- **Reference tone volume:** default 30% (`DEFAULT_VOLUME` in `presets.js`,
+  matching the generator default of 0.3 in `tone.js`).
+- **Reference tone waveform:** a `PeriodicWave` with default normalization
+  instead of a pure sine, so small smartphone speakers can reproduce the
+  upper partials of low strings. Sine-phase coefficients (`WAVE_IMAG` in
+  `tone.js`, index 0 = DC): `[0, 1.0, 0.5, 0.35, 0.25, 0.15, 0.10]`, i.e.
+  fundamental plus harmonics 2-6; `WAVE_REAL` is all zeros. All partials are
+  exact integer multiples, so the fundamental stays at the target frequency.
+  Normalization puts the fundamental at about 63.2% of the former sine
+  amplitude (about -4 dB).
+- **Reference tone gain curve:** `gainFor(v) = v^GAIN_EXPONENT` with
+  `GAIN_EXPONENT = 0.9595` (input clamped to 0..1), replacing the former
+  `v²`. 0% gives 0, 100% gives 1; the 30% default gives gain 0.315.
+- **Reference tone string compensation:** `STRING_COMP_DB = [4, 3, 2, 0, 0, -1.84]`
+  in `script.js`, in dB by string index from low E (index 0) to high E
+  (index 5), applied by position so it also follows alternative presets.
+  Passed as `tone.play(freq, compDb)`. Master gain is
+  `min(1, gainFor(volume) * compensation)`: it is capped at 1, so the output
+  cannot clip at any volume, and the boost of the low strings fades out at
+  high volumes (low E: full boost up to about 62% slider). Values were
+  chosen by listening on a smartphone, not by measurement.
+- **Audio lifecycle:** when the page becomes hidden (`visibilitychange` with
+  `document.hidden`, e.g. screen lock, switching app or tab), an active
+  reference tone is stopped with `stopTone(true)` (resetting the string
+  buttons and status) and `tone.dispose()` releases the tone's AudioContext;
+  the handler then returns. When the page is visible again nothing
+  tone-related resumes: the user must start a tone explicitly. The existing
+  resume of a suspended microphone AudioContext on becoming visible is
+  unchanged.
+- **`tone.dispose()`:** it now reads the current fade gain, anchors it, ramps
+  it linearly to exactly 0 over 6 ms (`DISPOSE_FADE_S`) and closes the
+  context after 40 ms (previously an exponential fade and a 120 ms timeout).
+  It still resets state, nulls the nodes, stops the oscillator and closes
+  the context.
+- **`pagehide`:** the handler itself is unchanged (`stop()` for the
+  microphone and `tone.dispose()`); it remains as the fallback for
+  navigation and closing, and it uses the modified `dispose()` above.
+- **Preset dropdown:** custom listbox (markup in `index.html`, `.dd-*` styles
+  in `style.css`, logic around `renderSelect()` in `script.js`). The listbox
+  itself takes focus and carries `aria-activedescendant`; `aria-selected`
+  marks the real selection, separate from the keyboard-active option. It
+  uses the existing theme variables, and selection still goes through
+  `selectPreset()`.
+- **Storage:** every localStorage access tolerates missing or blocked
+  storage and falls back to defaults.
+- **Theme:** dark "Stage" (default) and light "Studio", applied before
+  first paint to avoid a flash.
