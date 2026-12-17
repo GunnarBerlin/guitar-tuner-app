@@ -133,7 +133,21 @@ Moved verbatim from the previous `CLAUDE.md` (Core Features, Audio and Technical
 - **Microphone:** mono `getUserMedia` with automatic gain control, noise
   suppression and echo cancellation requested off; the settings actually
   applied by the browser are checked and shown.
-- **Note spelling:** sharps everywhere except "Bb" in Open G Minor.
+- **Note spelling:** pitch class 10 is always "Bb", never "A#", everywhere: string
+  buttons, target line, tone status and the detected note on the tuner. One rule,
+  `spellNoteName()` in `presets.js` (used by `noteLabel()` and the tuner display). Every
+  other note keeps its sharp spelling (shown with ♯ on the big note).
+  `pitch-math.js` still returns sharp names internally; detection maths is unchanged.
+- **Custom tuning range:** each string has its own supported range for new and edited custom
+  tunings: four semitones below to two above standard tuning, exactly seven notes per string
+  (`MIDI_MIN = [36, 41, 46, 51, 55, 60]` C2 F2 Bb2 D#3 G3 C4, `MIDI_MAX = [42, 47, 52, 57, 61, 66]`
+  in `presets.js`). These are supported product ranges, not a guarantee of safe string tension.
+  Notes must still rise from the lowest to the highest string (unchanged rule).
+- **Stored custom presets:** presets saved earlier keep loading under the former, wider rule
+  (C2 minimum on every string; `STORED_MIDI_MIN` in `presets.js`), so nothing a user saved is
+  dropped, rewritten or migrated; they stay selectable and playable and stay byte-identical in
+  storage until the user saves. Editing such a preset moves out-of-range notes to the nearest
+  allowed note and shows a hint; nothing is stored until the user presses Save.
 - **Reference tone volume:** default 30% (`DEFAULT_VOLUME` in `presets.js`,
   matching the generator default of 0.3 in `tone.js`).
 - **Reference tone waveform:** a `PeriodicWave` with default normalization

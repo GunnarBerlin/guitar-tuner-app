@@ -34,7 +34,7 @@ All core features and the theme switch are implemented and live. Open: verify on
 
 ## Known issues
 
-Mentor feedback is pending; see `NOTES.md`.
+The mentor's three bug reports (note spelling, custom tuning range, phone layout) are fixed; see `NOTES.md` for state and open items.
 
 @RULES.md
 @AGENTS.md
