@@ -17,9 +17,9 @@
   <div id="summary">Running...</div>
   <table><thead><tr><th>#</th><th>Result</th><th>Test</th><th>Expected</th><th>Actual</th></tr></thead><tbody id="rows"></tbody></table>
   <script type="module">
-    import { midiToFrequency, centsBetween } from "../pitch-math.js";
+    import { midiToFrequency, centsBetween, midiToNoteName, frequencyToNote } from "../pitch-math.js";
     import {
-      BUILT_IN_PRESETS, MIDI_MIN, MIDI_MAX, KEYS, noteLabel, validatePreset, sanitizeCustomPresets, loadSettings, pickTargetIndex,
+      BUILT_IN_PRESETS, spellNoteName, MIDI_MIN, MIDI_MAX, KEYS, noteLabel, validatePreset, sanitizeCustomPresets, loadSettings, pickTargetIndex,
     } from "../presets.js";
 
     const results = [];
@@ -37,6 +37,21 @@
     }
     equal("Standard E2 at 440 Hz", +midiToFrequency(40, 440).toFixed(3), 82.407);
     equal("Standard E2 at 432 Hz", +midiToFrequency(40, 432).toFixed(3), 80.909);
+
+    // one spelling rule for buttons, target line and detected notes
+    {
+      const bad = [], badButtons = [];
+      for (let m = 24; m <= 84; m++) {
+        const d = frequencyToNote(midiToFrequency(m, 440), 440);     // what the big note shows
+        const shown = spellNoteName(d.name) + d.octave;
+        if (shown !== noteLabel(m)) bad.push(m);
+        if (/A#/.test(shown) || (m % 12 === 10) !== /^Bb/.test(shown)) bad.push("spelling " + m);
+      }
+      equal("detected name equals noteLabel for every MIDI 24..84", bad, []);
+      for (const p of BUILT_IN_PRESETS) p.midi.forEach((m) => { const d = midiToNoteName(m); if (spellNoteName(d.name) + d.octave !== noteLabel(m)) badButtons.push(p.id + m); });
+      equal("button labels equal displayed labels (all built-in strings)", badButtons, []);
+      equal("A# -> Bb, others unchanged", ["A#", "C#", "F#", "G#", "D#", "B", "E"].map(spellNoteName), ["Bb", "C#", "F#", "G#", "D#", "B", "E"]);
+    }
 
     // validation
     const std = [40, 45, 50, 55, 59, 64];

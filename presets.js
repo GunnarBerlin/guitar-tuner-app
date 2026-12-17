@@ -30,11 +30,14 @@ export const KEYS = {
   volume: "guitarTuner.volume",
 };
 
-// "Bb" instead of "A#" (Open G Minor); every other note keeps its sharp spelling.
+// Single spelling rule: pitch class 10 is "Bb" (never "A#"); every other note keeps its
+// sharp spelling. Takes a note name from pitch-math.js (e.g. "A#") and returns the shown name.
+export const spellNoteName = (name) => (name === "A#" ? "Bb" : name);
+
 export function noteLabel(midi) {
   const n = midiToNoteName(midi);
   if (!n) return "";
-  return n.name === "A#" ? "Bb" + n.octave : n.label;
+  return spellNoteName(n.name) + n.octave;
 }
 
 function isMidiListWith(m, minOf) {
