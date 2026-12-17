@@ -19,7 +19,7 @@
   <script type="module">
     import { midiToFrequency, centsBetween } from "../pitch-math.js";
     import {
-      BUILT_IN_PRESETS, KEYS, noteLabel, validatePreset, sanitizeCustomPresets, loadSettings, pickTargetIndex,
+      BUILT_IN_PRESETS, MIDI_MIN, MIDI_MAX, KEYS, noteLabel, validatePreset, sanitizeCustomPresets, loadSettings, pickTargetIndex,
     } from "../presets.js";
 
     const results = [];
@@ -46,6 +46,22 @@
     equal("+3 semitones on low E rejected", validatePreset("X", [43, 47, 52, 57, 61, 66], all).ok, false);
     equal("+3 semitones on high E rejected", validatePreset("X", [40, 45, 50, 55, 59, 67], all).ok, false);
     equal("below C2 rejected", validatePreset("X", [35, 45, 50, 55, 59, 64], all).ok, false);
+    // per-string range (new saves and edits)
+    equal("all-C2 tuning rejected", validatePreset("X", [36, 36, 36, 36, 36, 36], all).ok, false);
+    equal("all-C2 error is the range message", validatePreset("X", [36, 36, 36, 36, 36, 36], all).error, "A note is outside the allowed range for its string.");
+    equal("per-string minimums accepted", validatePreset("X", [36, 41, 46, 51, 55, 60], all).ok, true);
+    equal("per-string maximums accepted", validatePreset("X", [42, 47, 52, 57, 61, 66], all).ok, true);
+    equal("range table", [MIDI_MIN, MIDI_MAX], [[36, 41, 46, 51, 55, 60], [42, 47, 52, 57, 61, 66]]);
+    for (let i = 0; i < 6; i++) {
+      const base = [36, 41, 46, 51, 55, 60];
+      const lo = base.slice(); lo[i] = MIDI_MIN[i] - 1;
+      const hi = MIDI_MAX.slice(); hi[i] = MIDI_MAX[i] + 1;
+      // keep the list ascending so only the range rule can reject it
+      const lo2 = lo.map((x, k) => (k < i ? Math.min(x, lo[i]) : x));
+      equal(`string ${i + 1}: one below its minimum rejected`, validatePreset("X", lo2, all).ok, false);
+      equal(`string ${i + 1}: one above its maximum rejected`, validatePreset("X", hi, all).ok, false);
+      equal(`string ${i + 1}: seven selectable notes`, MIDI_MAX[i] - MIDI_MIN[i] + 1, 7);
+    }
     equal("descending rejected", validatePreset("X", [45, 40, 50, 55, 59, 64], all).ok, false);
     equal("empty name rejected", validatePreset("", std, all).ok, false);
     equal("blank name rejected", validatePreset("   ", std, all).ok, false);
@@ -61,6 +77,12 @@
     equal("garbage input -> []", [null, "x", 5, {}, undefined].map((r) => sanitizeCustomPresets(r)), [[], [], [], [], []]);
     equal("bad entries dropped, good kept", sanitizeCustomPresets([good, null, { id: "c_b", name: "", midi: std }, { id: "c_c", name: "N", midi: [1, 2] }, { id: "bad id", name: "N", midi: std }, { id: "standard", name: "Z", midi: std }]).map((p) => p.id), ["c_abc"]);
     equal("built-in name collision dropped", sanitizeCustomPresets([{ id: "c_z", name: "Drop D", midi: std }]), []);
+
+    // stored presets keep loading under the former rule (C2 minimum on every string)
+    const legacy = { id: "c_legacy", name: "Legacy", midi: [36, 36, 36, 36, 36, 36] };
+    equal("stored all-C2 preset still loads", sanitizeCustomPresets([legacy]).map((p) => p.midi), [[36, 36, 36, 36, 36, 36]]);
+    equal("stored note below C2 still dropped", sanitizeCustomPresets([{ id: "c_l2", name: "L2", midi: [35, 36, 36, 36, 36, 36] }]), []);
+    equal("stored note above its maximum still dropped", sanitizeCustomPresets([{ id: "c_l3", name: "L3", midi: [36, 36, 36, 36, 36, 67] }]), []);
 
     // preset-relative target and deviation (Drop D low string = D2, MIDI 38)
     const dropD = BUILT_IN_PRESETS[1].midi;
@@ -94,6 +116,10 @@
     equal("custom preset restored and selected", [s.custom.length, s.presetId], [1, "c_abc"]);
     s = set({ customPresets: JSON.stringify([good]), preset: "c_gone" });
     equal("missing selected preset falls back", s.presetId, "standard");
+    const legacyRaw = JSON.stringify([legacy]);
+    s = set({ customPresets: legacyRaw, preset: "c_legacy" });
+    equal("legacy preset loads and stays selected", [s.custom.length, s.presetId], [1, "c_legacy"]);
+    equal("legacy storage untouched by loading", localStorage.getItem(KEYS.customPresets), legacyRaw);
     Object.values(KEYS).forEach((k) => localStorage.removeItem(k));
     for (const [k, v] of saved) if (v !== null) localStorage.setItem(k, v);
 

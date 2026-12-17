@@ -13,10 +13,14 @@ export const DEFAULT_VOLUME = 30;
 export const NAME_MAX = 24;
 export const MAX_CUSTOM = 20;
 
-// Conservative MVP limits per string (low to high): from C2 up to two semitones above
-// standard tuning. This is a practical limit, not a guarantee of safe string tension.
-export const MIDI_MIN = 36;
+// Supported note range per string (low to high) for new and edited custom tunings: from four
+// semitones below to two semitones above standard tuning (seven notes per string). These are
+// supported product ranges, not a guarantee of safe string tension.
+export const MIDI_MIN = [36, 41, 46, 51, 55, 60];
 export const MIDI_MAX = [42, 47, 52, 57, 61, 66];
+// Stored presets keep loading under the former, wider rule (C2 minimum on every string) so
+// that nothing a user saved earlier is dropped or rewritten.
+const STORED_MIDI_MIN = 36;
 
 export const KEYS = {
   theme: "guitarTuner.theme",
@@ -33,11 +37,13 @@ export function noteLabel(midi) {
   return n.name === "A#" ? "Bb" + n.octave : n.label;
 }
 
-function isMidiList(m) {
+function isMidiListWith(m, minOf) {
   return Array.isArray(m) && m.length === 6 &&
-    m.every((x, i) => Number.isInteger(x) && x >= MIDI_MIN && x <= MIDI_MAX[i]) &&
+    m.every((x, i) => Number.isInteger(x) && x >= minOf(i) && x <= MIDI_MAX[i]) &&
     m.every((x, i) => i === 0 || x >= m[i - 1]);
 }
+const isMidiList = (m) => isMidiListWith(m, (i) => MIDI_MIN[i]);               // new saves and edits
+const isStoredMidiList = (m) => isMidiListWith(m, () => STORED_MIDI_MIN);      // loading stored presets
 
 // allPresets: every preset currently known; editId: the custom preset being edited (or null).
 export function validatePreset(name, midi, allPresets = [], editId = null) {
@@ -66,7 +72,7 @@ export function sanitizeCustomPresets(raw) {
   for (const p of raw) {
     if (!p || typeof p !== "object" || typeof p.id !== "string" || typeof p.name !== "string") continue;
     const name = p.name.trim();
-    if (!name || name.length > NAME_MAX || !isMidiList(p.midi)) continue;
+    if (!name || name.length > NAME_MAX || !isStoredMidiList(p.midi)) continue;
     if (!/^c_[A-Za-z0-9_-]{1,40}$/.test(p.id)) continue;
     if (out.some((q) => q.id === p.id || q.name.toLowerCase() === name.toLowerCase())) continue;
     if (BUILT_IN_PRESETS.some((b) => b.name.toLowerCase() === name.toLowerCase())) continue;

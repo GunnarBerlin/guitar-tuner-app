@@ -753,7 +753,7 @@ function buildNoteSelects() {
   for (let i = 0; i < 6; i++) {
     const s = document.createElement("select");
     s.setAttribute("aria-label", `String ${6 - i} note`);
-    for (let m = MIDI_MIN; m <= MIDI_MAX[i]; m++) {
+    for (let m = MIDI_MIN[i]; m <= MIDI_MAX[i]; m++) {
       const o = document.createElement("option");
       o.value = String(m);
       o.textContent = noteLabel(m);
@@ -763,9 +763,16 @@ function buildNoteSelects() {
     noteSelects.push(s);
   }
 }
+// Returns true if a note had to be moved into the string's allowed range (legacy presets).
 function fillForm(name, midi) {
   pEl.name.value = name;
-  noteSelects.forEach((s, i) => { s.value = String(midi[i]); });
+  let adjusted = false;
+  noteSelects.forEach((s, i) => {
+    const m = Math.min(MIDI_MAX[i], Math.max(MIDI_MIN[i], midi[i]));
+    if (m !== midi[i]) adjusted = true;
+    s.value = String(m);
+  });
+  return adjusted;
 }
 function resetForm() {
   editingId = null;
@@ -779,11 +786,13 @@ function startEdit(id) {
   const p = customPresets().find((x) => x.id === id);   // built-in presets can never be edited
   if (!p) return;
   editingId = id;
-  fillForm(p.name, p.midi);
+  const adjusted = fillForm(p.name, p.midi);
   pEl.title.textContent = "Edit custom tuning";
   pEl.save.textContent = "Update tuning";
   pEl.cancel.hidden = false;
-  pEl.error.textContent = "";
+  pEl.error.textContent = adjusted
+    ? "Some notes were outside the allowed range for their string and were moved to the nearest allowed note. Nothing changes until you save."
+    : "";
   pEl.manage.open = true;
   pEl.name.focus();
 }
