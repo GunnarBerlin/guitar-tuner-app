@@ -8,7 +8,7 @@
 import { frequencyToNote, centsBetween, median, rms, midiToFrequency } from "./pitch-math.js";
 import { createToneGenerator } from "./tone.js";
 import {
-  BUILT_IN_PRESETS, MIDI_MIN, MIDI_MAX, MAX_CUSTOM, pickTargetIndex, noteLabel, validatePreset, newPresetId, loadSettings,
+  BUILT_IN_PRESETS, MIDI_MIN, MIDI_MAX, MAX_CUSTOM, pickTargetIndex, noteLabel, spellNoteName, validatePreset, newPresetId, loadSettings,
   saveCustomPresets, savePresetId, saveA4, saveVolume,
 } from "./presets.js";
 import { PitchDetector } from "./vendor/pitchy.js";
@@ -259,7 +259,7 @@ function resetLeds() {      // Stop: no afterglow
 
 function showReading(n, f, clarity) {
   const c = Math.round(n.cents * 10) / 10;                       // the value that is displayed
-  el.note.textContent = n.name.replace("#", "♯");
+  el.note.textContent = spellNoteName(n.name).replace("#", "♯");
   el.octave.textContent = n.octave;
   el.cents.textContent = c === 0 ? "0.0" : (c > 0 ? "+" : "") + c.toFixed(1);   // never "-0.0"
   el.freq.textContent = f.toFixed(2);
@@ -753,7 +753,7 @@ function buildNoteSelects() {
   for (let i = 0; i < 6; i++) {
     const s = document.createElement("select");
     s.setAttribute("aria-label", `String ${6 - i} note`);
-    for (let m = MIDI_MIN; m <= MIDI_MAX[i]; m++) {
+    for (let m = MIDI_MIN[i]; m <= MIDI_MAX[i]; m++) {
       const o = document.createElement("option");
       o.value = String(m);
       o.textContent = noteLabel(m);
@@ -763,9 +763,16 @@ function buildNoteSelects() {
     noteSelects.push(s);
   }
 }
+// Returns true if a note had to be moved into the string's allowed range (legacy presets).
 function fillForm(name, midi) {
   pEl.name.value = name;
-  noteSelects.forEach((s, i) => { s.value = String(midi[i]); });
+  let adjusted = false;
+  noteSelects.forEach((s, i) => {
+    const m = Math.min(MIDI_MAX[i], Math.max(MIDI_MIN[i], midi[i]));
+    if (m !== midi[i]) adjusted = true;
+    s.value = String(m);
+  });
+  return adjusted;
 }
 function resetForm() {
   editingId = null;
@@ -779,11 +786,13 @@ function startEdit(id) {
   const p = customPresets().find((x) => x.id === id);   // built-in presets can never be edited
   if (!p) return;
   editingId = id;
-  fillForm(p.name, p.midi);
+  const adjusted = fillForm(p.name, p.midi);
   pEl.title.textContent = "Edit custom tuning";
   pEl.save.textContent = "Update tuning";
   pEl.cancel.hidden = false;
-  pEl.error.textContent = "";
+  pEl.error.textContent = adjusted
+    ? "Some notes were outside the allowed range for their string and were moved to the nearest allowed note. Nothing changes until you save."
+    : "";
   pEl.manage.open = true;
   pEl.name.focus();
 }
