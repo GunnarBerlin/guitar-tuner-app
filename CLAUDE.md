@@ -28,9 +28,9 @@ Precise, responsive, browser-based acoustic guitar tuner for real-world use by g
 - One feature at a time, testing proportional to risk, practical user testing for visual and UX changes.
 - Pitch detection accuracy comes first. No unrelated features or optimizations.
 
-## Status (version 1.0.1)
+## Status (version 1.0.2)
 
-All core features and the theme switch are implemented and live. Open: verify on a real iOS Safari device.
+All core features and the theme switch are implemented. Version 1.0.2 fixes the mentor's three bug reports; version 1.0.1 added the earlier reference-tone and dropdown work. Which version is published is recorded in `NOTES.md`. Open: verify on a real iOS Safari device.
 
 ## Known issues
 

@@ -11,7 +11,8 @@ no build step, no backend. All audio is processed locally in your browser.
 - Reference tone mode: reference tones for all six strings (exact fundamental plus upper harmonics, audible on small phone speakers) with volume control.
   The reference tone stops automatically when the page becomes hidden (e.g. when switching apps or tabs) and never resumes automatically.
   Tapping the active "Reference tone" button again stops a playing tone
-- Tuning presets: Standard, Drop D, Open E Major, Open G Minor, plus custom presets, chosen from a themed dropdown (built-in and custom groups, notes shown, selected preset marked with a checkmark, keyboard accessible)
+- Tuning presets: Standard, Drop D, Open E Major, Open G Minor, plus custom presets, chosen from a themed dropdown (built-in and custom groups, notes shown, selected preset marked with a checkmark, keyboard accessible).
+  Custom tunings allow, per string, four semitones below to two semitones above standard tuning (a supported app range, not a guarantee for your strings). B-flat is always shown as "Bb"
 - Reference pitch A4 = 440 Hz or 432 Hz
 - Stage (dark) and Studio (light) themes
 - Settings are saved in your browser (localStorage)
@@ -44,4 +45,5 @@ local copies, licences and sources are documented in [vendor/README.md](vendor/R
 
 ## Development
 
-Project rules and technical decisions are in [CLAUDE.md](CLAUDE.md).
+The project overview is in [CLAUDE.md](CLAUDE.md); working rules in [RULES.md](RULES.md) and technical decisions in [AGENTS.md](AGENTS.md).
+Version 1.0.2 (see [NOTES.md](NOTES.md)) fixes the three reported bugs: consistent Bb spelling, per-string custom tuning ranges and the phone layout.
