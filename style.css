@@ -696,27 +696,28 @@ select:focus-visible, .preset-form input:focus-visible, .mgr-btn:focus-visible, 
    short or landscape screens, a large root font size) the page scrolls instead. Everything is in rem, so the
    allowance grows with the root font size. Taller phones are unaffected. */
 @media (max-width: 600px) and (max-height: 899px) {
-  .app[data-mode="tuner"] { --dial-reserve: 32.3rem; }
+  .app[data-mode="tuner"] { --dial-reserve: 31.3rem; }   /* 1rem less spacing below than before: the dial gets it */
   .app[data-mode="tuner"] .topbar { padding-bottom: 0.25rem; }
   .app[data-mode="tuner"] .sticky-bar { margin-bottom: 0.4rem; }
   .app[data-mode="tuner"] .tuning { flex-direction: row; align-items: center; gap: 0.7rem; margin-bottom: 0.3rem; }
   .app[data-mode="tuner"] .tuning-label { flex: none; }
   .app[data-mode="tuner"] .tuning .dd { flex: 1 1 auto; min-width: 0; }
-  .app[data-mode="tuner"] .tuner { padding-top: 0.4rem; padding-bottom: 0.5rem; }
-  .app[data-mode="tuner"] .leds { --lamp-bezel: 3px; padding: calc(0.4rem - var(--lamp-comp)) 0.3rem calc(0.35rem - var(--lamp-comp)); margin-bottom: 0.2rem; }
+  .app[data-mode="tuner"] .tuner { padding-top: 0.2rem; padding-bottom: 0.5rem; }
+  .app[data-mode="tuner"] .gauge-face { padding-top: 0; }
+  .app[data-mode="tuner"] .leds { --lamp-bezel: 3px; padding: calc(0.4rem - var(--lamp-comp)) 0.3rem calc(0.35rem - var(--lamp-comp)); margin-bottom: 0.1rem; }
   .app[data-mode="tuner"] .led { width: 1.9rem; height: 1.9rem; }
   .app[data-mode="tuner"] .led-wrap { gap: 0.25rem; }
-  .app[data-mode="tuner"] .readout { margin-top: 0.25rem; }
-  .app[data-mode="tuner"] .chip { font-size: 0.95rem; padding: 0.25rem 1rem; margin-bottom: 0.1rem; }
+  .app[data-mode="tuner"] .readout { margin-top: 0.1rem; }
+  .app[data-mode="tuner"] .chip { font-size: 0.95rem; padding: 0.25rem 1rem; margin-bottom: 0; }
   .app[data-mode="tuner"] .note-row { min-height: 2.9rem; }
   .app[data-mode="tuner"] .note { font-size: clamp(2.9rem, 15vw, 3.6rem); }
   .app[data-mode="tuner"] .tuner[data-state="off"] .note, .app[data-mode="tuner"] .tuner[data-state="idle"] .note { font-size: 2.4rem; }
   .app[data-mode="tuner"] .octave { font-size: 1.4rem; }
   .app[data-mode="tuner"] .metrics { margin-top: 0; }
-  .app[data-mode="tuner"] .metric { padding: 0.1rem; gap: 0.05rem; }
+  .app[data-mode="tuner"] .metric { padding: 0.05rem 0.1rem; gap: 0.05rem; }
   .app[data-mode="tuner"] .metric-value { font-size: 1.35rem; }
-  .app[data-mode="tuner"] .target-row { min-height: 1.9rem; margin-top: 0.25rem; padding-top: 0.15rem; padding-bottom: 0.15rem; }
-  .app[data-mode="tuner"] .targets { margin-top: 0.3rem; }
+  .app[data-mode="tuner"] .target-row { min-height: 1.9rem; margin-top: 0.15rem; padding-top: 0.15rem; padding-bottom: 0.15rem; }
+  .app[data-mode="tuner"] .targets { margin-top: 0.2rem; }
   .app[data-mode="tuner"] .targets button { min-height: 2.5rem; }
   .app[data-mode="tuner"] #gauge {
     margin: 0 auto;
@@ -727,7 +728,7 @@ select:focus-visible, .preset-form input:focus-visible, .mgr-btn:focus-visible, 
 /* Very narrow phones (320px): the six string chips wrap into two rows. Only the reading above them has to
    stay above the fold, so the dial may use the height of one chip row more. */
 @media (max-width: 359px) and (max-height: 899px) {
-  .app[data-mode="tuner"] { --dial-reserve: 29.45rem; }
+  .app[data-mode="tuner"] { --dial-reserve: 28.45rem; }
 }
 
 /* ---------- far off pitch: the lit Flat / Sharp LED pulses (set by script.js: data-far on .tuner) ----------
