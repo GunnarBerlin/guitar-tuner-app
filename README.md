@@ -48,4 +48,4 @@ local copies, licences and sources are documented in [vendor/README.md](vendor/R
 ## Development
 
 The project overview is in [CLAUDE.md](CLAUDE.md); working rules in [RULES.md](RULES.md) and technical decisions in [AGENTS.md](AGENTS.md).
-Version 2.0.0 (release candidate, see the release notes in [NOTES.md](NOTES.md)) adds the new design, the Unicorn theme and the more stable reading. The published version is recorded there too.
+Version 2.0.1 (see the release notes in [NOTES.md](NOTES.md)) refines the dial on phones; 2.0.0 added the new design, the Unicorn theme and the more stable reading. The published version is recorded there too.

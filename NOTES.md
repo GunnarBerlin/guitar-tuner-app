@@ -2,12 +2,25 @@
 
 ## State
 
-- Patch after 2.0.0 (local, not merged, not published): branch `fix/mobile-dial-alignment` (worktree `mobile-dial-align`, from `dc51986`). On phones (up to 600 px wide) the dial uses a more compact drawing geometry (`GEOMETRY.phone` in `script.js`): the scale sweeps ±80 degrees instead of ±60 around a pivot placed higher, radii at 86% (shorter needle, shorter counterweight), so the scale sits near the middle of the frame (its vertical centre at about 42% of the frame height instead of 26%) at about the same width. Marks, labels and needle use the same angle factor, so the needle points at the right mark at every deviation; detection, tracking, tolerances, frame and tuner height are unchanged; desktop keeps the ±60 degree meter. Crossing 600 px (rotation, resize) redraws the dial.
+- **Version 2.0.1 (local, merged into `main`, not yet pushed or published):** a mobile-only refinement of the dial on top of the published 2.0.0. Release notes below. Publication needs the Director's separate approval.
+- **Published: version 2.0.0** is live at https://gunnarberlin.github.io/guitar-tuner-app/ (commit `dc51986` on `main`, pushed to `origin/main` as a fast-forward from `bffd68a`; GitHub Pages build `built`, HTTPS enforced, HTTP redirects to HTTPS). Verification: the ten application files served live were byte-identical to `dc51986`; a browser smoke test against the live HTTPS site (headless Edge with a fake microphone playing a synthetic A2 at +3 cents, not a guitar) passed 30 of 31 checks: themes and persistence, A4 432/440, presets, detection (A2, about +3 cents, in tune), tone mode stops the microphone, reference tone starts, phone layouts 390x664, 375x667 and 320x568; the one finding was a 404 for `/favicon.ico` at the domain root (the project has never had a favicon; harmless).
+- Director acceptance (user-reported, not independently verified): the Director tested the Design v2, 2.0.0 and 2.0.1 previews on a real smartphone (visual and layout) and approved them, including the 2.0.1 mobile dial geometry. The phone previews ran over plain HTTP on the local network, where browsers block the microphone, so microphone detection with a real guitar is not yet confirmed.
 
-- **Release candidate 2.0.0 (local, not merged, not published):** branch `feature/mega-fix` (worktree `mega-fix`), based on published `bffd68a` (fast-forward possible). Published `main` and v1.0.2 are unchanged until the Director approves merge and push. Release notes below.
-- Director feedback (user-reported, not independently verified): the Director tested the Design v2 and 2.0.0 previews on a real smartphone (visual and layout, screenshots of Stage and Unicorn) and approved the scope. The phone previews ran over plain HTTP on the local network, where browsers block the microphone, so this did not cover microphone detection on the phone.
+## Release notes 2.0.1
 
-## Release notes 2.0.0 (release candidate)
+Changed (phones only, up to 600 px wide)
+- The dial is drawn as a more compact meter: the scale sweeps ±80 degrees instead of ±60 around a pivot placed higher, with radii at 86% (shorter needle and counterweight). The scale now sits near the middle of the frame (its vertical centre at about 42% of the frame height instead of 26%) at about 98% of its previous width; a large empty area below the arc is gone. Rotating the phone across 600 px redraws the dial.
+
+Unchanged
+- Desktop dial (±60 degrees), frame size, tuner height, detection, tracking, tolerances, presets, storage and all other behaviour of 2.0.0.
+
+Verification (automated and synthetic only)
+- Needle vs scale in the real app for tones from −70 to +70 cents (16 values): the needle points at the scale position of the displayed cents within 0.58 degrees, which is the existing needle dead band (0.43 degrees in 2.0.0) on the wider sweep; ±50 cents and beyond rest at the scale ends as before.
+- 84 layout cases (3 themes × 4 states × 7 sizes from 320x568 to 1280x800): frame, dial box, lamps, string chips and microphone button identical to 2.0.0, no horizontal overflow; header and 160 % text 48/48; geometry switch on rotation verified with real rendering in both directions (incl. Unicorn).
+- `tests/accuracy.html` unchanged result (4096 buffers meet all criteria, digest `d6db259a`), `tests/selftest.html` 574/574, `tests/presets.html` 75/75, `tests/vendor-check.html` pass, `tests/tracking.html` 67/67, Unicorn handover 55 checks, older cached `index.html` 15 checks.
+- Cross-vendor review (Codex): SHIP.
+
+## Release notes 2.0.0 (published)
 
 New
 - Design v2: smoked-glass Flat / In tune / Sharp lamps (light ivory and brass enclosure in Studio), the dial face glows in the tuning state's colour, larger dial on short phones.
@@ -40,12 +53,12 @@ Known limitations and untested
 - A change to a different string while the previous one still sounds is shown one frame (33 ms) later (confirmation); very soft notes can scatter up to about 7.5 cents (P95) in their last, quietest part.
 - The reported real-guitar offset of about +5 to +10 cents needs recordings of real instruments; the ±5 cent window is unchanged.
 
-- Published: version **1.0.2** is live at https://gunnarberlin.github.io/guitar-tuner-app/ (commit `a1061a0` on `main`, pushed to `origin/main`; GitHub Pages build `built`, HTTPS enforced). The previous published version was 1.0.1 (commit `6e41910`).
+- Previously published: version 1.0.2 (commit `a1061a0`, later `bffd68a` with documentation only) and before that 1.0.1 (commit `6e41910`).
 - 1.0.2 contents: (1) the detected note and the string buttons both use `Bb` for pitch class 10; (2) custom tunings use a per-string range (four semitones below to two above standard tuning, seven notes per string; existing stored presets stay loadable and untouched); (3) on phones up to 600 px wide and 899 px tall the tuner reading (note, cents, target, string buttons) fits on screen in tuner mode, in both themes; (4) the range text under the custom tuning form describes the new limits.
 - Verification of the publication: the live files match commit `a1061a0` byte for byte, and a headless Edge run against the live HTTPS site with a fake microphone (synthetic tone, not a guitar) showed `Bb3` in Standard and Open G Minor, seven notes per custom-tuning dropdown, the new range text and the reading inside a 390x664 viewport with no console errors.
 - Director acceptance (user-reported): the Director tested the live site manually on a real phone in both the Stage and Studio themes and accepted v1.0.2 as published. This is the Director's own observation; it was not independently verified.
 - Open: verify on a real iOS Safari device. It is not confirmed as tested and stays open until the Director explicitly confirms it.
-- Housekeeping: the temporary worktrees and branches of the 1.0.2 work package were removed after the merge. Since then the local branches `feature/design-v2`, `feature/mega-fix`, `feature/mega-fix-css` and four `experiment/*` preview branches exist (local only, kept until the Director decides).
+- Housekeeping: the temporary worktrees and branches of the 1.0.2 work package were removed after the merge. Since then the local branches `feature/design-v2`, `feature/mega-fix`, `feature/mega-fix-css`, `fix/mobile-dial-alignment` and four `experiment/*` preview branches exist (local only, kept until the Director decides).
 
 ## Existing behaviour, not a bug: preset-switch deflection
 

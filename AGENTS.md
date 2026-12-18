@@ -217,6 +217,10 @@ Moved verbatim from the previous `CLAUDE.md` (Core Features, Audio and Technical
   is a non-persistent Easter egg: horn button in the header or typing "unicorn"
   (`applyTheme` and section 6b in `script.js`); picking Stage or Studio, or pressing the
   horn again, returns to the previous theme. After a reload the saved Stage/Studio theme applies.
+- **Dial geometry:** one drawing for all themes. Wider than 600 px: ±60 degree meter, pivot at
+  the bottom. Up to 600 px: compact ±80 degree meter, pivot higher, radii at 86% (`GEOMETRY` in
+  `script.js`). Marks, labels and needle share the angle factor; `centsToDeg()`, the needle
+  animation and tracking work in base degrees, so geometry never changes readings.
 - **LED indicators and dial glow (Stage, Studio):** smoked-glass lenses in a bezel
   lamp window (dark in Stage, light ivory and brass in Studio), tokens `--lens-*`,
   `--lamp-*`; the dial face glows in the state colour (`--glow-flat/-intune/-sharp`,
