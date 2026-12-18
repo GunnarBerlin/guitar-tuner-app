@@ -1,0 +1,445 @@
+/* Unicorn: a third, non-persistent theme (Easter egg). Loaded after style.css.
+   Idea "Holo terminal": an ink-night instrument with a holographic rainbow edge, sticker-style hard
+   shadows and a playful developer voice (monospace readouts, // comments, a blinking cursor).
+   Flat, in tune and sharp never rely on colour alone: each has its own lamp shape and sign, chip shape,
+   outline pattern and bezel stripes (see "mood indicators").
+   Everything is scoped to [data-theme="unicorn"] except the horn button, which is a quiet part of
+   all three themes. All colours and fonts are custom properties declared in the first block below.
+   Because it loads after style.css, equal-specificity rules here win over the Stage/Studio base. */
+
+/* ============ tokens (the only place with literal colours and fonts) ============ */
+[data-theme="unicorn"] {
+  color-scheme: dark;
+  --font-ui: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --ink-0: #0f0c1d;
+  --ink-1: #181330;
+  --ink-2: #231c42;
+  --ink-3: #3a3068;
+  --line: #8a7bd8;
+  --u-text: #fdf8ff;
+  --u-muted: #cfc4ea;
+
+  --ray-red: #ff5470;
+  --ray-orange: #ff9a3d;
+  --ray-yellow: #ffd93d;
+  --ray-green: #4df0a4;
+  --ray-cyan: #3fd6ff;
+  --ray-blue: #6e9bff;
+  --ray-violet: #c18cff;
+  --ray-pink: #ff4f9a;
+
+  /* mood: flat = cool and left, in tune = gold and centre, sharp = hot pink and right */
+  --u-flat: var(--ray-cyan);
+  --u-ok: var(--ray-yellow);
+  --u-sharp: var(--ray-pink);
+  /* dial glow behind the scale (base rules in style.css read these three) */
+  --glow-flat: color-mix(in srgb, var(--u-flat) 32%, transparent);
+  --glow-intune: color-mix(in srgb, var(--u-ok) 32%, transparent);
+  --glow-sharp: color-mix(in srgb, var(--u-sharp) 32%, transparent);
+
+  --holo: linear-gradient(100deg, var(--ray-red), var(--ray-orange), var(--ray-yellow), var(--ray-green), var(--ray-cyan), var(--ray-blue), var(--ray-violet), var(--ray-pink), var(--ray-red));
+  --holo-static: linear-gradient(100deg, var(--ray-red), var(--ray-orange), var(--ray-yellow), var(--ray-green), var(--ray-cyan), var(--ray-blue), var(--ray-violet), var(--ray-pink));
+  --shade: color-mix(in srgb, var(--ray-violet) 38%, var(--ink-0));
+  --grid-dot: color-mix(in srgb, var(--ray-violet) 20%, transparent);
+  --glow-a: color-mix(in srgb, var(--ray-pink) 22%, transparent);
+  --glow-b: color-mix(in srgb, var(--ray-cyan) 18%, transparent);
+  --r-leaf: 1.5rem 0.5rem 1.5rem 0.5rem;
+  --r-chip: 0.9rem 0.3rem 0.9rem 0.3rem;
+
+  /* mapping onto the variables used by style.css */
+  --page-bg:
+    radial-gradient(60% 40% at 8% 0%, var(--glow-a), transparent),
+    radial-gradient(60% 40% at 95% 12%, var(--glow-b), transparent),
+    radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1.5px) 0 0 / 18px 18px,
+    var(--ink-0);
+  --text: var(--u-text);
+  --muted: var(--u-muted);
+  --housing-bg:
+    radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1.5px) 0 0 / 14px 14px padding-box,
+    linear-gradient(var(--ink-1), var(--ink-1)) padding-box,
+    var(--holo-static) border-box;
+  --housing-border: transparent;
+  --housing-shadow: 0 6px 0 var(--shade), 0 18px 36px color-mix(in srgb, var(--ink-0) 70%, transparent);
+  --screw: var(--ray-pink);
+  --screw-hi: var(--ray-yellow);
+  --bezel-bg: var(--holo-static);
+  --bezel-shadow: 0 3px 0 var(--shade);
+  --face-bg: var(--ink-0);
+  --glass: linear-gradient(160deg, color-mix(in srgb, var(--u-text) 9%, transparent), transparent 38%);
+  --tick: var(--u-text);
+  --tick-minor: var(--u-muted);
+  --label: var(--u-text);
+  --band-track: var(--ink-3);
+  --red: var(--ray-pink);
+  --green: var(--ray-yellow);
+  --needle: var(--u-text);
+  --needle-tail: var(--ray-pink);
+  --hub-hi: var(--ray-yellow);
+  --hub-lo: var(--ray-violet);
+  --hub-cap: var(--ink-0);
+  --led-off: var(--ink-2);
+  --led-off-border: var(--line);
+  --lamp-bg: var(--ink-0);
+  --lamp-border: var(--ink-3);
+  --lamp-label: var(--u-muted);
+  --lamp-label-lit: var(--u-text);
+  --btn-bg: var(--holo);
+  --btn-text: var(--ink-0);
+  --btn-on-bg: var(--ray-red);
+  --btn-on-text: var(--ink-0);
+  --pill-bg: var(--ink-2);
+  --pill-border: var(--line);
+  --pill-text: var(--u-text);
+  --pill-on-bg: var(--ray-violet);
+  --pill-on-text: var(--ink-0);
+  --control-bg: var(--ink-2);
+  --control-border: var(--line);
+  --chip-idle: var(--u-muted);
+  --chip-flat: var(--u-flat);
+  --chip-sharp: var(--u-sharp);
+  --chip-ok: var(--u-ok);
+  --error-bg: var(--ray-red);
+  --error-text: var(--ink-0);
+  --focus: var(--u-text);
+
+  --s1: var(--ray-red);
+  --s2: var(--ray-orange);
+  --s3: var(--ray-yellow);
+  --s4: var(--ray-green);
+  --s5: var(--ray-cyan);
+  --s6: var(--ray-violet);
+  --meta-ink: var(--ink-0);
+}
+
+/* ============ horn button (all themes: quiet and native in Stage and Studio) ============ */
+.brand-wrap { display: flex; align-items: center; gap: 0.1rem; min-width: 0; }
+.horn {
+  flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--muted); opacity: 0.8; cursor: pointer;
+  transition: opacity 0.15s, color 0.15s, transform 0.15s;
+}
+.horn:disabled { cursor: default; opacity: 0.4; }
+.horn:hover { opacity: 1; color: var(--text); }
+.horn:active { transform: scale(0.92); }
+.horn-svg { display: block; overflow: visible; }
+[data-theme="unicorn"] .horn { opacity: 1; color: var(--ray-pink); }
+[data-theme="unicorn"] .horn-cone { fill: color-mix(in srgb, var(--ray-pink) 25%, transparent); }
+[data-theme="unicorn"] .horn-s1 { color: var(--ray-yellow); }
+[data-theme="unicorn"] .horn-s2 { color: var(--ray-cyan); }
+[data-theme="unicorn"] .horn-s3 { color: var(--ray-violet); }
+[data-theme="unicorn"] .horn-svg { filter: drop-shadow(0 0 5px var(--glow-a)); }
+
+/* dial decoration only exists in Unicorn */
+.uni-halo, .uni-sign { display: none; }
+
+/* ============ base ============ */
+html[data-theme="unicorn"] { overflow-x: clip; }
+html[data-theme="unicorn"] body {
+  font-family: var(--font-ui);
+  background: var(--page-bg);
+  background-color: var(--ink-0);
+  background-attachment: fixed;
+  overflow-x: clip;
+}
+[data-theme="unicorn"] .brand {
+  font-family: var(--font-mono); font-weight: 700; font-size: 0.95rem; letter-spacing: 0; text-transform: none;
+}
+[data-theme="unicorn"] .brand::before { content: "> "; color: var(--ray-green); }
+[data-theme="unicorn"] .brand::after { content: "_"; color: var(--ray-pink); animation: u-blink 1.1s steps(1) infinite; }
+@keyframes u-blink { 50% { opacity: 0; } }
+
+/* labels: mono, sentence case, untracked */
+[data-theme="unicorn"] .tuning-label,
+[data-theme="unicorn"] .field,
+[data-theme="unicorn"] .level-label,
+[data-theme="unicorn"] .volume-label,
+[data-theme="unicorn"] .metric-label,
+[data-theme="unicorn"] .target-key,
+[data-theme="unicorn"] .dd-group-label,
+[data-theme="unicorn"] .seg legend {
+  font-family: var(--font-mono); font-size: 0.8rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted);
+}
+[data-theme="unicorn"] .tuning-label::before,
+[data-theme="unicorn"] .level-label::before,
+[data-theme="unicorn"] .seg legend::before,
+[data-theme="unicorn"] .field::before { content: "// "; color: var(--ray-cyan); }
+[data-theme="unicorn"] .volume-label { text-transform: none; letter-spacing: 0; }
+
+/* ============ switches ============ */
+[data-theme="unicorn"] .seg span {
+  border: 2px solid var(--line); border-radius: var(--r-chip); background: var(--ink-2); color: var(--u-text);
+  font-weight: 700; letter-spacing: 0; text-transform: none; box-shadow: 0 3px 0 var(--shade);
+  transition: transform 0.12s, background-color 0.15s;
+}
+[data-theme="unicorn"] .seg label:hover span { background: var(--ink-3); }
+[data-theme="unicorn"] .seg input:checked + span {
+  background: var(--holo-static); border-color: transparent; color: var(--ink-0);
+}
+[data-theme="unicorn"] .seg input:checked + span::before { content: "\2726"; margin-right: 0.4em; }
+[data-theme="unicorn"] .seg input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+[data-theme="unicorn"] .mode-switch span { font-size: 1rem; letter-spacing: 0; text-transform: none; }
+@media (min-width: 440px) {
+  [data-theme="unicorn"] .theme-switch::before {
+    content: "back to"; font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); margin-right: 0.2rem;
+  }
+}
+[data-theme="unicorn"] .sticky-bar { border-bottom-width: 2px; }
+
+/* ============ tuning dropdown: a terminal list ============ */
+[data-theme="unicorn"] .dd-trigger {
+  border: 2px solid var(--line); border-radius: var(--r-chip); background: var(--ink-2); font-weight: 700;
+  box-shadow: 0 3px 0 var(--shade);
+}
+[data-theme="unicorn"] .dd-value::before { content: "$ "; color: var(--ray-green); font-family: var(--font-mono); }
+[data-theme="unicorn"] .dd-value { font-family: var(--font-mono); font-size: 0.92rem; }
+[data-theme="unicorn"] .dd-chevron { opacity: 1; border-color: var(--ray-cyan); border-width: 0 3px 3px 0; }
+[data-theme="unicorn"] .dd-list {
+  border: 2px solid var(--ray-cyan); border-radius: var(--r-chip); background: var(--ink-1);
+  box-shadow: 0 6px 0 var(--shade);
+}
+[data-theme="unicorn"] .dd-list [role="group"] + [role="group"] { border-top: 2px dashed var(--ink-3); }
+[data-theme="unicorn"] .dd-option.is-active {
+  background: color-mix(in srgb, var(--ray-violet) 24%, transparent); box-shadow: inset 4px 0 0 var(--ray-yellow);
+}
+[data-theme="unicorn"] .dd-name { font-family: var(--font-mono); font-size: 0.92rem; }
+[data-theme="unicorn"] .dd-notes { font-family: var(--font-mono); color: var(--muted); }
+[data-theme="unicorn"] .dd-option[aria-selected="true"] .dd-check::after {
+  content: "\2726"; left: 0; top: -0.1rem; width: auto; height: auto; border: 0; transform: none;
+  color: var(--ray-green); font-size: 1.1rem; line-height: 1;
+}
+
+/* ============ instrument housing ============ */
+[data-theme="unicorn"] .tuner,
+[data-theme="unicorn"] .tone-panel { border: 3px solid transparent; border-radius: var(--r-leaf); }
+[data-theme="unicorn"] .tuner::before { content: none; }
+
+/* lamps: three shapes with a sign each. Lit = solid colour with a dark sign, unlit = outline.
+   The base lamp window (metal bezel border, glass overlay, clipped glow, lens gloss) is reset here. */
+/* extra attribute selector: outranks the compact-phone rule `.app[data-mode="tuner"] .leds` in style.css */
+[data-theme="unicorn"] .app[data-mode] .leds {
+  --lamp-bezel: 2px;                       /* the 1px comp in style.css keeps the strip at its base height */
+  overflow: visible; border: var(--lamp-bezel) dashed var(--ink-3); border-radius: var(--r-chip);
+  background: var(--lamp-bg); box-shadow: none;
+}
+[data-theme="unicorn"] .app[data-mode] .leds::after { content: none; }
+[data-theme="unicorn"] .led-wrap:nth-child(1) { --lamp: var(--u-flat); --glyph: "\266D"; --shape: polygon(0 50%, 40% 0, 100% 0, 100% 100%, 40% 100%); }
+[data-theme="unicorn"] .led-wrap:nth-child(2) { --lamp: var(--u-ok); --glyph: "\2713"; --shape: polygon(50% 0, 66% 34%, 100% 50%, 66% 66%, 50% 100%, 34% 66%, 0 50%, 34% 34%); }
+[data-theme="unicorn"] .led-wrap:nth-child(3) { --lamp: var(--u-sharp); --glyph: "\266F"; --shape: polygon(0 0, 60% 0, 100% 50%, 60% 100%, 0 100%); }
+[data-theme="unicorn"] .led {
+  container-type: size; border: 0; border-radius: 0; clip-path: var(--shape);
+  background: color-mix(in srgb, var(--lamp) 60%, var(--ink-0)); box-shadow: none;
+  transition: transform 0.25s;
+}
+[data-theme="unicorn"] .led::before { content: none; }
+[data-theme="unicorn"] .led::after {
+  content: var(--glyph); position: absolute; inset: 3px; display: grid; place-items: center; clip-path: var(--shape);
+  border-radius: 0; opacity: 1; background: var(--ink-0); color: color-mix(in srgb, var(--lamp) 70%, var(--ink-0)); font-size: 46cqw; font-weight: 700; line-height: 1;
+  font-family: var(--font-ui); transition: background-color 0.25s, color 0.25s;
+}
+[data-theme="unicorn"] .led.on,
+[data-theme="unicorn"] .led.on.led-red,
+[data-theme="unicorn"] .led.on.led-green { border-color: transparent; box-shadow: none; transform: scale(1.1); }
+[data-theme="unicorn"] .led.on::after { opacity: 1; background: var(--lamp); color: var(--ink-0); }
+[data-theme="unicorn"] .led-wrap.lit { filter: drop-shadow(0 0 9px var(--lamp)); }
+[data-theme="unicorn"] .led-label { font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0; text-transform: lowercase; font-weight: 600; }
+[data-theme="unicorn"] .led-wrap.lit .led-label { color: var(--lamp); font-weight: 800; }
+
+/* bezel: stripes lean left (flat) or right (sharp); in tune is a solid gold frame */
+[data-theme="unicorn"] .display { border-radius: var(--r-leaf); }
+[data-theme="unicorn"] .gauge-face { border-radius: 1.1rem 0.3rem 1.1rem 0.3rem; box-shadow: inset 0 0 0 2px var(--ink-0); }
+[data-theme="unicorn"] .tuner[data-state="flat"] .display {
+  background: repeating-linear-gradient(135deg, var(--u-flat) 0 7px, var(--ink-0) 7px 11px);
+}
+[data-theme="unicorn"] .tuner[data-state="sharp"] .display {
+  background: repeating-linear-gradient(45deg, var(--u-sharp) 0 7px, var(--ink-0) 7px 11px);
+}
+[data-theme="unicorn"] .tuner[data-state="intune"] .display { background: var(--u-ok); }
+
+/* dial */
+[data-theme="unicorn"] .uni-halo { display: inline; fill: none; stroke: url(#uniRainbow); stroke-width: 5; stroke-linecap: round; opacity: 0.85; }
+[data-theme="unicorn"] .uni-sign { display: inline; font-size: 30px; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-family: var(--font-ui); }
+[data-theme="unicorn"] .uni-sign-flat { fill: var(--u-flat); }
+[data-theme="unicorn"] .uni-sign-sharp { fill: var(--u-sharp); }
+.uni-stop-red { stop-color: var(--ray-red); }
+.uni-stop-orange { stop-color: var(--ray-orange); }
+.uni-stop-yellow { stop-color: var(--ray-yellow); }
+.uni-stop-green { stop-color: var(--ray-green); }
+.uni-stop-cyan { stop-color: var(--ray-cyan); }
+.uni-stop-blue { stop-color: var(--ray-blue); }
+.uni-stop-violet { stop-color: var(--ray-violet); }
+.uni-stop-pink { stop-color: var(--ray-pink); }
+[data-theme="unicorn"] .band { stroke-width: 7; }
+[data-theme="unicorn"] .band-red:nth-child(2) { stroke: var(--u-flat); opacity: 1; }
+[data-theme="unicorn"] .band-red:nth-child(4) { stroke: var(--u-sharp); opacity: 1; }
+[data-theme="unicorn"] .band-green { stroke: var(--u-ok); }
+[data-theme="unicorn"] .tick-label { font-family: var(--font-mono); font-weight: 700; }
+[data-theme="unicorn"] .needle-shadow polygon { fill: var(--ink-0); opacity: 0.6; }
+[data-theme="unicorn"] .needle-blade { stroke: var(--state); stroke-width: 1.4; paint-order: stroke; }
+[data-theme="unicorn"] .hub { stroke: var(--ink-0); stroke-width: 2.5; }
+
+/* ============ readout ============ */
+[data-theme="unicorn"] .chip {
+  position: relative; isolation: isolate; border: 0; border-radius: 999px;
+  background: currentColor; font-family: var(--font-mono); font-weight: 800; letter-spacing: 0.02em; text-transform: none;
+  padding: 0.55rem 1.7rem;
+}
+[data-theme="unicorn"] .chip::before {
+  content: ""; position: absolute; inset: 3px; z-index: -1; border-radius: inherit; clip-path: inherit;
+  background: var(--ink-1); transition: background-color 0.2s;
+}
+[data-theme="unicorn"] .chip[data-state="flat"] {
+  border-radius: 0; clip-path: polygon(0 50%, 15% 0, 100% 0, 100% 100%, 15% 100%);
+  background: linear-gradient(currentColor, currentColor) right / 3px 100% no-repeat,
+              repeating-linear-gradient(90deg, currentColor 0 8px, transparent 8px 12px);
+}
+[data-theme="unicorn"] .chip[data-state="sharp"] {
+  border-radius: 0; clip-path: polygon(0 0, 85% 0, 100% 50%, 85% 100%, 0 100%);
+  background: radial-gradient(circle at 3px 3px, currentColor 1.7px, transparent 2.2px) 0 0 / 6px 6px;
+}
+[data-theme="unicorn"] .chip[data-state="intune"] {
+  border-radius: 0; clip-path: polygon(8% 0, 92% 0, 100% 50%, 92% 100%, 8% 100%, 0 50%);
+}
+[data-theme="unicorn"] .chip[data-state="intune"]::before { background: color-mix(in srgb, var(--u-ok) 18%, var(--ink-1)); }
+[data-theme="unicorn"] .chip[data-state="flat"]::before { background: color-mix(in srgb, var(--u-flat) 12%, var(--ink-1)); }
+[data-theme="unicorn"] .chip[data-state="sharp"]::before { background: color-mix(in srgb, var(--u-sharp) 12%, var(--ink-1)); }
+
+[data-theme="unicorn"] .note,
+[data-theme="unicorn"] .octave,
+[data-theme="unicorn"] .metric-value { font-family: var(--font-mono); }
+[data-theme="unicorn"] .note { font-weight: 800; letter-spacing: -0.04em; }
+[data-theme="unicorn"] .tuner[data-state="flat"] .note { color: var(--u-flat); }
+[data-theme="unicorn"] .tuner[data-state="sharp"] .note { color: var(--u-sharp); }
+[data-theme="unicorn"] .tuner[data-state="intune"] .note-row { position: relative; }
+[data-theme="unicorn"] .tuner[data-state="intune"] .note-row::after {
+  content: "\2726"; position: absolute; top: 0; right: 14%; color: var(--u-ok); font-size: 1.6rem; line-height: 1;
+  animation: u-twinkle 1.2s ease-in-out infinite;
+}
+@keyframes u-twinkle { 50% { opacity: 0.25; transform: scale(0.7); } }
+[data-theme="unicorn"] .tuner[data-state="off"] .note,
+[data-theme="unicorn"] .tuner[data-state="idle"] .note { font-weight: 500; opacity: 0.7; }
+[data-theme="unicorn"] .metric-value { font-weight: 700; }
+[data-theme="unicorn"] .target-row {
+  border: 2px dashed var(--line); border-radius: var(--r-chip); font-family: var(--font-mono);
+}
+[data-theme="unicorn"] .target-key::before { content: "> "; color: var(--ray-green); }
+[data-theme="unicorn"] .targets button {
+  border: 2px solid var(--line); border-radius: 0.8rem 0.25rem 0.8rem 0.25rem; font-family: var(--font-mono);
+  box-shadow: 0 3px 0 var(--shade);
+}
+[data-theme="unicorn"] .targets button.hit { background: var(--ray-violet); border-color: var(--ray-violet); box-shadow: 0 0 0 2px var(--ink-0) inset; }
+[data-theme="unicorn"] .targets button.chosen { border-color: var(--ray-yellow); text-decoration-color: var(--ray-yellow); }
+
+/* ============ controls ============ */
+[data-theme="unicorn"] .mic-btn {
+  border: 3px solid var(--ink-0); border-radius: var(--r-leaf); font-weight: 800; letter-spacing: 0; text-transform: none;
+  background: var(--btn-bg); background-size: 200% 100%; animation: u-holo 8s linear infinite;
+  box-shadow: 0 5px 0 var(--shade); font-size: 1.1rem;
+}
+@keyframes u-holo { to { background-position: 200% 0; } }
+[data-theme="unicorn"] .mic-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--shade); }
+[data-theme="unicorn"] .mic-btn[data-mode="on"] { background: var(--btn-on-bg); animation: none; }
+[data-theme="unicorn"] .live-dot { background: var(--ink-0); }
+[data-theme="unicorn"] .level { border: 2px solid var(--line); background: var(--ink-0); height: 0.8rem; }
+[data-theme="unicorn"] .level-fill { background: var(--holo-static); }
+[data-theme="unicorn"] .level-gate { background: var(--u-text); width: 3px; opacity: 1; }
+[data-theme="unicorn"] .msg {
+  border: 2px solid var(--line); border-radius: var(--r-chip); font-family: var(--font-mono); font-size: 0.86rem; color: var(--u-text);
+  background: var(--ink-0);
+}
+[data-theme="unicorn"] .msg::before { content: "$ "; color: var(--ray-green); }
+[data-theme="unicorn"] .msg.error { background: var(--error-bg); color: var(--error-text); border-color: var(--ink-0); }
+[data-theme="unicorn"] .msg.error::before { color: var(--error-text); }
+
+/* ============ reference tone ============ */
+[data-theme="unicorn"] .string-btn {
+  --tile: var(--s1);
+  border: 3px solid var(--tile); border-radius: var(--r-chip); background: var(--ink-2); color: var(--u-text);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--tile) 55%, var(--ink-0));
+}
+[data-theme="unicorn"] .string-btn:nth-child(1) { --tile: var(--s1); }
+[data-theme="unicorn"] .string-btn:nth-child(2) { --tile: var(--s2); }
+[data-theme="unicorn"] .string-btn:nth-child(3) { --tile: var(--s3); }
+[data-theme="unicorn"] .string-btn:nth-child(4) { --tile: var(--s4); }
+[data-theme="unicorn"] .string-btn:nth-child(5) { --tile: var(--s5); }
+[data-theme="unicorn"] .string-btn:nth-child(6) { --tile: var(--s6); }
+[data-theme="unicorn"] .string-note { font-family: var(--font-mono); font-weight: 800; color: var(--tile); }
+[data-theme="unicorn"] .string-freq { font-family: var(--font-mono); opacity: 1; color: var(--u-muted); }
+[data-theme="unicorn"] .string-state { font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0; text-transform: none; font-weight: 800; }
+[data-theme="unicorn"] .string-btn[aria-pressed="true"] {
+  background: var(--tile); border-color: var(--tile); color: var(--ink-0);
+  box-shadow: 0 0 0 3px var(--ink-0), 0 0 0 6px var(--tile);
+}
+[data-theme="unicorn"] .string-btn[aria-pressed="true"] .string-note,
+[data-theme="unicorn"] .string-btn[aria-pressed="true"] .string-freq { color: var(--ink-0); }
+[data-theme="unicorn"] .string-btn[aria-pressed="true"]::after {
+  content: ""; position: absolute; left: 14%; right: 14%; bottom: 0.4rem; height: 5px; border-radius: 3px;
+  background: repeating-linear-gradient(90deg, var(--ink-0) 0 6px, transparent 6px 11px);
+  animation: u-march 0.5s linear infinite;
+}
+@keyframes u-march { to { background-position: 11px 0; } }
+[data-theme="unicorn"] .volume-label output { font-family: var(--font-mono); color: var(--ray-cyan); }
+[data-theme="unicorn"] .volume input[type="range"] { -webkit-appearance: none; appearance: none; accent-color: var(--ray-violet); }
+[data-theme="unicorn"] .volume input[type="range"]::-webkit-slider-runnable-track {
+  height: 10px; border-radius: 6px; background: var(--holo-static); border: 2px solid var(--ink-0); box-shadow: 0 0 0 2px var(--line);
+}
+[data-theme="unicorn"] .volume input[type="range"]::-moz-range-track {
+  height: 10px; border-radius: 6px; background: var(--holo-static); border: 2px solid var(--ink-0); box-shadow: 0 0 0 2px var(--line);
+}
+[data-theme="unicorn"] .volume input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 34px; height: 34px; margin-top: -13px; border: 0; background: var(--u-text);
+  clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 82% 98%, 50% 76%, 18% 98%, 30% 60%, 0 38%, 38% 36%);
+}
+[data-theme="unicorn"] .volume input[type="range"]::-moz-range-thumb {
+  width: 34px; height: 34px; border: 0; border-radius: 0; background: var(--u-text);
+  clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 82% 98%, 50% 76%, 18% 98%, 30% 60%, 0 38%, 38% 36%);
+}
+[data-theme="unicorn"] .stop-btn {
+  border: 3px solid var(--ink-0); border-radius: var(--r-leaf); font-weight: 800; letter-spacing: 0; text-transform: none;
+  box-shadow: 0 5px 0 var(--shade);
+}
+[data-theme="unicorn"] .stop-btn:disabled { opacity: 0.55; box-shadow: none; }
+
+/* ============ custom tunings and diagnostics ============ */
+[data-theme="unicorn"] .manage,
+[data-theme="unicorn"] .diag { border: 2px solid var(--line); border-radius: var(--r-chip); background: var(--ink-1); }
+[data-theme="unicorn"] .manage summary,
+[data-theme="unicorn"] .diag summary { color: var(--u-text); font-family: var(--font-mono); }
+[data-theme="unicorn"] .manage summary::marker,
+[data-theme="unicorn"] .diag summary::marker { color: var(--ray-cyan); }
+[data-theme="unicorn"] .custom-list li { border: 2px dashed var(--ink-3); border-radius: var(--r-chip); }
+[data-theme="unicorn"] .custom-notes,
+[data-theme="unicorn"] .details { font-family: var(--font-mono); }
+[data-theme="unicorn"] select,
+[data-theme="unicorn"] .preset-form input[type="text"] {
+  border: 2px solid var(--line); border-radius: 0.7rem 0.25rem 0.7rem 0.25rem; font-family: var(--font-mono);
+}
+[data-theme="unicorn"] .mgr-btn {
+  border: 2px solid var(--line); border-radius: var(--r-chip); font-weight: 800; box-shadow: 0 3px 0 var(--shade);
+}
+[data-theme="unicorn"] .mgr-btn.primary { background: var(--holo-static); color: var(--ink-0); border-color: var(--ink-0); }
+[data-theme="unicorn"] .form-error:not(:empty) { color: var(--error-text); }
+
+@media (min-width: 900px) {
+  [data-theme="unicorn"] .metric-value { font-size: 2rem; }
+}
+
+/* ============ responsive: keep the base geometry; only bring back the leaf radius ============ */
+@media (max-width: 480px) {
+  [data-theme="unicorn"] .tuner { border-radius: 1.1rem 0.4rem 1.1rem 0.4rem; border-width: 2px; }
+  [data-theme="unicorn"] .brand { font-size: 0.82rem; }
+  [data-theme="unicorn"] .seg span { min-width: 3.6rem; padding: 0 0.6rem; }
+  [data-theme="unicorn"] .chip { padding: 0.45rem 1.3rem; }
+  [data-theme="unicorn"] .led-label { font-size: 0.7rem; }
+}
+@media (max-width: 600px) and (max-height: 899px) {
+  [data-theme="unicorn"] .app[data-mode="tuner"] .chip { padding: 0.25rem 1.2rem; }
+  [data-theme="unicorn"] .app[data-mode="tuner"] .led-label { font-size: 0.66rem; }
+}
+/* ============ motion ============ */
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="unicorn"] *, [data-theme="unicorn"] *::before, [data-theme="unicorn"] *::after {
+    animation: none !important; transition: none !important;
+  }
+}

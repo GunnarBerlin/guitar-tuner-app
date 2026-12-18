@@ -43,7 +43,7 @@ const NEEDLE = { fastS: 0.07, slowS: 0.22, farDeg: 12, nearDeg: 1.5, deadbandDeg
 const LED = { minOnMs: 400, afterglowMs: 600 };
 const LEVEL_MIN_DB = -80;
 const THEME_KEY = "guitarTuner.theme";
-const THEMES = { stage: "#0e0f11", studio: "#f1e9d8" };   // theme -> browser UI colour
+const THEMES = { stage: "#0e0f11", studio: "#f1e9d8", unicorn: "#0f0c1d" };   // theme -> browser UI colour (unicorn: Easter egg, never stored)
 
 // ---- 2. DOM references ----------------------------------------------------
 const $ = (id) => document.getElementById(id);
@@ -495,14 +495,62 @@ function stop(message = "Stopped.") {
 }
 
 // ---- 6. theme -------------------------------------------------------------------
+// Stage and Studio are the real, persisted themes. "unicorn" is a non-persistent Easter egg
+// (section 6b): it is never written to storage and both theme radios stay unchecked while it is active.
+let lastBaseTheme = document.documentElement.dataset.theme === "studio" ? "studio" : "stage";   // where the horn returns to
 function applyTheme(name, persist) {
   if (!(name in THEMES)) name = "stage";
+  const unicorn = name === "unicorn";
+  if (!unicorn) lastBaseTheme = name;
   document.documentElement.dataset.theme = name;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", THEMES[name]);
-  const radio = document.querySelector(`input[name="theme"][value="${name}"]`);
-  if (radio) radio.checked = true;
-  if (persist) { try { localStorage.setItem(THEME_KEY, name); } catch (e) { /* storage unavailable */ } }
+  // both radios unchecked in Unicorn: choosing Stage or Studio then always fires a change event
+  document.querySelectorAll('input[name="theme"]').forEach((r) => { r.checked = !unicorn && r.value === name; });
+  const horn = $("unicorn-horn");
+  if (horn) horn.setAttribute("aria-pressed", unicorn ? "true" : "false");
+  if (persist && !unicorn) { try { localStorage.setItem(THEME_KEY, name); } catch (e) { /* storage unavailable */ } }
+}
+
+// ---- 6b. Unicorn Easter egg -------------------------------------------------------
+// Entry: the horn button next to the brand (tap, Enter, Space) or, as an extra, typing "unicorn"
+// outside text fields. The horn again returns to the previous Stage/Studio theme; picking Stage or
+// Studio in the switch works too. Purely visual: nothing here touches audio, detection or storage.
+function toggleUnicorn() {
+  const on = document.documentElement.dataset.theme === "unicorn";
+  applyTheme(on ? lastBaseTheme : "unicorn", false);
+}
+function decorateDial() {    // rainbow halo and flat/sharp signs on the dial; hidden by CSS outside Unicorn
+  const svg = el.gauge;
+  if (!svg) return;
+  const stops = ["red", "orange", "yellow", "green", "cyan", "blue", "violet", "pink"];
+  const grad = svgEl("linearGradient", { id: "uniRainbow", gradientUnits: "userSpaceOnUse", x1: "90", y1: "0", x2: "310", y2: "0" }, svgEl("defs", {}, svg));
+  stops.forEach((c, i) => svgEl("stop", { offset: String(i / (stops.length - 1)), class: "uni-stop-" + c }, grad));
+  const [x1, y1] = pol(142, -58), [x2, y2] = pol(142, 58);
+  const halo = svgEl("path", { class: "uni-halo", d: `M ${fx(x1)} ${fx(y1)} A 142 142 0 0 1 ${fx(x2)} ${fx(y2)}` });
+  svg.insertBefore(halo, svg.childNodes[1] || null);       // behind the dial, after the hub gradient defs
+  const [lx, ly] = pol(112, -34), [sx, sy] = pol(112, 34);
+  svgEl("text", { class: "uni-sign uni-sign-flat", x: fx(lx), y: fx(ly) }, svg).textContent = "♭";
+  svgEl("text", { class: "uni-sign uni-sign-sharp", x: fx(sx), y: fx(sy) }, svg).textContent = "♯";
+}
+// Every part is guarded on its own and wrapped, so nothing here can stop the core wiring below
+// (for example when a cached older index.html without the horn button loads this script).
+function initUnicorn() {
+  try { decorateDial(); } catch (e) { /* decoration is optional */ }
+  const horn = $("unicorn-horn");
+  if (horn) {
+    horn.addEventListener("click", toggleUnicorn);
+    horn.disabled = false;                                   // enabled only now, so an early tap cannot be lost
+    horn.setAttribute("aria-pressed", document.documentElement.dataset.theme === "unicorn" ? "true" : "false");
+  }
+  let typed = "";
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.key || e.key.length !== 1) return;
+    const t = e.target;
+    if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+    typed = (typed + e.key.toLowerCase()).slice(-7);
+    if (typed === "unicorn") { typed = ""; if (document.documentElement.dataset.theme !== "unicorn") toggleUnicorn(); }
+  });
 }
 
 // ---- 7a. reference tone mode -------------------------------------------------------
@@ -844,6 +892,7 @@ el.levelGate.style.left = ((CONFIG.gateDb - LEVEL_MIN_DB) / -LEVEL_MIN_DB * 100)
 showIdle();
 showLevel(-Infinity);
 applyTheme(document.documentElement.dataset.theme, false);
+initUnicorn();
 
 el.micToggle.addEventListener("click", () => { if (audio) stop(); else start(); });
 document.querySelectorAll('input[name="a4"]').forEach((r) => r.addEventListener("change", () => {

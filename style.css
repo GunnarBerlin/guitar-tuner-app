@@ -1,7 +1,7 @@
 /* Guitar Tuner visual design. Mobile-first. All colours come from custom properties,
    so a theme only overrides variables.
-   Reserved: a third, exaggerated neon "Unicorn" theme ([data-theme="unicorn"]) is a
-   future stretch feature and is intentionally not implemented. */
+   A third, non-persistent "Unicorn" theme ([data-theme="unicorn"], an Easter egg) lives in
+   unicorn.css; its switching logic is in script.js (section 6b). */
 
 /* ---------- theme: Stage (graphite and anthracite, default) ---------- */
 :root,
@@ -52,6 +52,21 @@
   --lamp-green: #3ddc84;
   --lamp-label: #b4b0a6;
   --lamp-label-lit: #ffffff;
+  /* lens (smoked glass in a seat ring) and lamp window glass */
+  --lens-off: #131417;
+  --lens-off-tint: 17%;
+  --lens-seat: #43454c;
+  --lens-seat-hi: rgba(255, 255, 255, 0.09);
+  --lens-shade: rgba(0, 0, 0, 0.7);
+  --lens-gloss: rgba(255, 255, 255, 0.3);
+  --lamp-recess: rgba(0, 0, 0, 0.75);
+  --lamp-recess-line: rgba(0, 0, 0, 0.55);
+  --lamp-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 40%, transparent 58%);
+
+  /* dial glow behind the scale, by tuning state (idle and off: none) */
+  --glow-flat: rgba(255, 170, 60, 0.36);
+  --glow-intune: rgba(61, 220, 132, 0.34);
+  --glow-sharp: rgba(255, 90, 79, 0.36);
 
   /* controls */
   --btn-bg: linear-gradient(180deg, #ffc760 0%, #f0a01a 100%);
@@ -112,14 +127,28 @@
 
   --led-off: #4d4536;
   --led-off-border: #85775b;
-  --led-red-glow: rgba(255, 74, 61, 0.7);
-  --led-green-glow: rgba(52, 210, 127, 0.7);
-  --lamp-bg: linear-gradient(180deg, #2a241c 0%, #3a3227 100%);
+  --led-red-glow: rgba(255, 74, 61, 0.55);
+  --led-green-glow: rgba(52, 210, 127, 0.55);
+  /* light ivory plate; the brass rim comes from --bezel-bg, like the display */
+  --lamp-bg: linear-gradient(180deg, #fcf6e4 0%, #efe3c6 100%);
   --lamp-border: #b79a58;
   --lamp-red: #ff4a3d;
   --lamp-green: #34d27f;
-  --lamp-label: #dccfb2;
-  --lamp-label-lit: #ffffff;
+  --lamp-label: #4a3d26;
+  --lamp-label-lit: #14100a;
+  --lens-off: #1d1913;
+  --lens-off-tint: 20%;
+  --lens-seat: #8a7545;
+  --lens-seat-hi: rgba(255, 252, 240, 0.7);
+  --lens-shade: rgba(0, 0, 0, 0.75);
+  --lens-gloss: rgba(255, 246, 222, 0.34);
+  --lamp-recess: rgba(125, 98, 45, 0.45);
+  --lamp-recess-line: rgba(125, 98, 45, 0.35);
+  --lamp-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.08) 38%, transparent 56%);
+
+  --glow-flat: rgba(214, 140, 40, 0.24);
+  --glow-intune: rgba(46, 150, 90, 0.2);
+  --glow-sharp: rgba(200, 70, 50, 0.2);
 
   --btn-bg: linear-gradient(180deg, #3a3228 0%, #231e17 100%);
   --btn-text: #fbf4e2;
@@ -213,34 +242,60 @@ button, input { font: inherit; }
   background-repeat: no-repeat;
 }
 
-/* LED strip: a recessed lamp window with large lenses. The lit state fades in and out
-   (the hold logic lives in script.js). */
+/* LED strip: a lamp window with smoked-glass lenses (tinted when off, lit from within when on).
+   The window has the same metal bezel as the display. The bezel is a real border, so the padding
+   gives back what the border adds (--lamp-comp) and the strip keeps the height it had with its
+   1px border. The lit state fades in and out (the hold logic lives in script.js). */
 .leds {
+  --lamp-bezel: 5px;
+  --lamp-comp: calc(var(--lamp-bezel) - 1px);
+  position: relative; overflow: hidden;               /* the glow stays inside the window */
   display: flex; justify-content: space-between; align-items: flex-start;
-  width: 94%; max-width: 27rem; margin: 0 auto 0.7rem; padding: 0.75rem 0.5rem 0.55rem;
-  border-radius: 1rem; background: var(--lamp-bg); border: 1px solid var(--lamp-border);
-  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.1);
+  width: 94%; max-width: 27rem; margin: 0 auto 0.7rem;
+  padding: calc(0.75rem - var(--lamp-comp)) 0.5rem calc(0.55rem - var(--lamp-comp));
+  border: var(--lamp-bezel) solid transparent; border-radius: 1.25rem;
+  background: var(--lamp-bg) padding-box, var(--bezel-bg) border-box;
+  box-shadow: var(--bezel-shadow);
+}
+.leds::after {                                         /* glass and recess over the lenses */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border-radius: calc(1.25rem - var(--lamp-bezel));
+  background: var(--lamp-glass);
+  box-shadow: inset 0 3px 9px var(--lamp-recess), inset 0 0 0 1px var(--lamp-recess-line);
 }
 .led-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; width: 5rem; }
 .led {
+  --tint: var(--lamp-red);
   position: relative; width: 2.5rem; height: 2.5rem; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--led-off) 65%, #fff) 0%, var(--led-off) 62%);
-  border: 2px solid var(--led-off-border);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
-  transition: box-shadow 0.25s, border-color 0.25s, transform 0.25s;
+  border: 2px solid var(--lens-seat);
+  background: radial-gradient(circle at 50% 62%,
+    color-mix(in srgb, var(--tint) var(--lens-off-tint), var(--lens-off)) 0%, var(--lens-off) 80%);
+  box-shadow:
+    inset 0 3px 6px var(--lens-shade),
+    inset 0 -2px 3px color-mix(in srgb, var(--tint) 14%, transparent),
+    0 1px 0 var(--lens-seat-hi);
+  transition: box-shadow 0.25s, border-color 0.25s;
 }
+.led-green { --tint: var(--lamp-green); }
 .led::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; opacity: 0; transition: opacity 0.25s; }
 .led-red::before { background: radial-gradient(circle at 35% 30%, #fff 0%, var(--lamp-red) 36%, var(--lamp-red) 100%); }
 .led-green::before { background: radial-gradient(circle at 35% 30%, #fff 0%, var(--lamp-green) 36%, var(--lamp-green) 100%); }
 .led.on::before { opacity: 1; }
-.led.on { transform: scale(1.07); }
+.led::after {                                          /* gloss crescent, on lit and unlit lenses */
+  content: ""; position: absolute; inset: 2px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(ellipse 54% 30% at 38% 23%, var(--lens-gloss) 0%, transparent 100%);
+  transition: opacity 0.25s;
+}
+.led.on::after { opacity: 0.55; }
 .led.on.led-red {
   border-color: var(--lamp-red);
-  box-shadow: 0 0 0 4px var(--led-red-glow), 0 0 26px 8px var(--led-red-glow), 0 0 56px 16px color-mix(in srgb, var(--lamp-red) 30%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lamp-red) 45%, transparent), 0 0 12px 3px var(--led-red-glow),
+              0 0 26px 6px color-mix(in srgb, var(--lamp-red) 28%, transparent);
 }
 .led.on.led-green {
   border-color: var(--lamp-green);
-  box-shadow: 0 0 0 4px var(--led-green-glow), 0 0 26px 8px var(--led-green-glow), 0 0 56px 16px color-mix(in srgb, var(--lamp-green) 30%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lamp-green) 45%, transparent), 0 0 12px 3px var(--led-green-glow),
+              0 0 26px 6px color-mix(in srgb, var(--lamp-green) 28%, transparent);
 }
 .led-label { font-size: 0.66rem; font-weight: 600; letter-spacing: 0.14em; line-height: 1; text-transform: uppercase; color: var(--lamp-label); transition: color 0.25s; }
 .led-wrap.lit .led-label { color: var(--lamp-label-lit); font-weight: 800; }
@@ -262,7 +317,21 @@ button, input { font: inherit; }
   background: var(--face-bg);
   box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.4);
   padding: 0.3rem 0.2rem 0.1rem;
+  isolation: isolate;                                  /* the glow sits between face and scale */
 }
+/* State glow: the dial face is lit from below in the tuning state's colour (opacity fade only).
+   Idle and off stay neutral. Colours per theme: --glow-flat / --glow-intune / --glow-sharp. */
+.gauge-face::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0;
+  background: radial-gradient(75% 95% at 50% 90%, var(--glow, transparent) 0%, transparent 100%);
+  transition: opacity 0.25s;
+}
+.tuner[data-state="flat"] { --glow: var(--glow-flat); }
+.tuner[data-state="intune"] { --glow: var(--glow-intune); }
+.tuner[data-state="sharp"] { --glow: var(--glow-sharp); }
+.tuner[data-state="flat"] .gauge-face::before,
+.tuner[data-state="intune"] .gauge-face::before,
+.tuner[data-state="sharp"] .gauge-face::before { opacity: 1; }
 .glass { position: absolute; inset: 0; border-radius: inherit; background: var(--glass); pointer-events: none; }
 #gauge { display: block; width: 100%; height: auto; max-width: 100%; }
 
@@ -366,7 +435,7 @@ button, input { font: inherit; }
   .seg span { min-width: 3.9rem; padding: 0 0.75rem; }
   .tuner { border-radius: 1.2rem; padding: 0.6rem 0.15rem 0.8rem; }
   .tuner::before { inset: 5px; }
-  .leds { margin-bottom: 0.5rem; padding: 0.65rem 0.3rem 0.5rem; width: 96%; }
+  .leds { --lamp-bezel: 4px; margin-bottom: 0.5rem; padding: calc(0.65rem - var(--lamp-comp)) 0.3rem calc(0.5rem - var(--lamp-comp)); width: 96%; }
   .led-wrap { width: 4.6rem; }
   .led-label { font-size: 0.62rem; letter-spacing: 0.1em; }
   .display { padding: 3px; border-radius: 1.1rem; }
@@ -378,7 +447,7 @@ button, input { font: inherit; }
 }
 /* Short phones: keep the microphone button on the first screen */
 @media (max-width: 600px) and (max-height: 700px) {
-  .leds { padding: 0.45rem 0.3rem 0.4rem; margin-bottom: 0.35rem; }
+  .leds { padding: calc(0.45rem - var(--lamp-comp)) 0.3rem calc(0.4rem - var(--lamp-comp)); margin-bottom: 0.35rem; }
   .led { width: 2.1rem; height: 2.1rem; }
   .led-wrap { gap: 0.3rem; }
   .note-row { min-height: 3.4rem; }
@@ -609,7 +678,7 @@ select:focus-visible, .preset-form input:focus-visible, .mgr-btn:focus-visible, 
   .app[data-mode="tuner"] .tuning-label { flex: none; }
   .app[data-mode="tuner"] .tuning .dd { flex: 1 1 auto; min-width: 0; }
   .app[data-mode="tuner"] .tuner { padding-top: 0.4rem; padding-bottom: 0.5rem; }
-  .app[data-mode="tuner"] .leds { padding: 0.4rem 0.3rem 0.35rem; margin-bottom: 0.3rem; }
+  .app[data-mode="tuner"] .leds { --lamp-bezel: 3px; padding: calc(0.4rem - var(--lamp-comp)) 0.3rem calc(0.35rem - var(--lamp-comp)); margin-bottom: 0.3rem; }
   .app[data-mode="tuner"] .led { width: 1.9rem; height: 1.9rem; }
   .app[data-mode="tuner"] .led-wrap { gap: 0.25rem; }
   .app[data-mode="tuner"] .readout { margin-top: 0.3rem; }

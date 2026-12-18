@@ -14,7 +14,7 @@ no build step, no backend. All audio is processed locally in your browser.
 - Tuning presets: Standard, Drop D, Open E Major, Open G Minor, plus custom presets, chosen from a themed dropdown (built-in and custom groups, notes shown, selected preset marked with a checkmark, keyboard accessible).
   Custom tunings allow, per string, four semitones below to two semitones above standard tuning (a supported app range, not a guarantee for your strings). B-flat is always shown as "Bb"
 - Reference pitch A4 = 440 Hz or 432 Hz
-- Stage (dark) and Studio (light) themes
+- Stage (dark) and Studio (light) themes, plus a hidden Unicorn Easter-egg theme (not saved)
 - Settings are saved in your browser (localStorage)
 
 ## Run locally

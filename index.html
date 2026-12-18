@@ -13,14 +13,26 @@
     } catch (e) { document.documentElement.dataset.theme = "stage"; }
   </script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="unicorn.css">
 </head>
 <body>
   <div class="app" data-mode="tuner">
     <header class="topbar">
-      <h1 class="brand">Guitar Tuner</h1>
+      <div class="brand-wrap">
+        <h1 class="brand">Guitar Tuner</h1>
+        <!-- Unicorn theme entry (Easter egg): tap, Enter or Space; pressed again it returns to the previous theme.
+             Disabled until script.js is ready, so an early tap can never be lost. -->
+        <button id="unicorn-horn" class="horn" type="button" disabled aria-pressed="false" aria-label="Unicorn theme" title="Unicorn theme">
+          <svg class="horn-svg" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+            <path class="horn-cone" d="M12 2.5 18 21H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path class="horn-s1" d="M9.7 9.6h4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="horn-s2" d="M8.5 13.6h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="horn-s3" d="M7.5 17.4h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
       <fieldset class="seg theme-switch">
         <legend class="sr-only">Theme</legend>
-        <!-- A third "Unicorn" theme is reserved as a future stretch feature (not implemented). -->
         <label><input type="radio" name="theme" value="stage" checked><span>Stage</span></label>
         <label><input type="radio" name="theme" value="studio"><span>Studio</span></label>
       </fieldset>

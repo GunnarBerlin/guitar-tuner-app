@@ -2,6 +2,8 @@
 
 ## State
 
+- Design v2 (local, not merged, not published): the branch `feature/design-v2` (worktree `design-v2`, based on `bffd68a`) integrates the Director-approved design combination: smoked-glass LED indicators with a light Studio lamp enclosure, a state-dependent dial glow in Stage and Studio, and the non-persistent Unicorn Easter-egg theme. Presentation and theme management only; no change to detection, audio, tuning, presets or storage. Published `main` and v1.0.2 are unchanged; no version bump. Open: real-device checks (iOS Safari), real microphone, keyboard and screen-reader checks by hand.
+
 - Published: version **1.0.2** is live at https://gunnarberlin.github.io/guitar-tuner-app/ (commit `a1061a0` on `main`, pushed to `origin/main`; GitHub Pages build `built`, HTTPS enforced). The previous published version was 1.0.1 (commit `6e41910`).
 - 1.0.2 contents: (1) the detected note and the string buttons both use `Bb` for pitch class 10; (2) custom tunings use a per-string range (four semitones below to two above standard tuning, seven notes per string; existing stored presets stay loadable and untouched); (3) on phones up to 600 px wide and 899 px tall the tuner reading (note, cents, target, string buttons) fits on screen in tuner mode, in both themes; (4) the range text under the custom tuning form describes the new limits.
 - Verification of the publication: the live files match commit `a1061a0` byte for byte, and a headless Edge run against the live HTTPS site with a fake microphone (synthetic tone, not a guitar) showed `Bb3` in Standard and Open G Minor, seven notes per custom-tuning dropdown, the new range text and the reading inside a 390x664 viewport with no console errors.

@@ -8,13 +8,14 @@ Precise, responsive, browser-based acoustic guitar tuner for real-world use by g
 - **Reference tone:** harmonic tone per string for tuning by ear, volume slider (default 30%), fade in/out, mutually exclusive with the microphone.
 - **A4:** 440 Hz (default) or 432 Hz in both modes.
 - **Presets:** built-in Standard, Drop D, Open E Major, Open G Minor; custom presets can be created, edited and deleted.
-- **Theme:** dark "Stage" (default) and light "Studio". Responsive at 1280px and 375px.
+- **Theme:** dark "Stage" (default) and light "Studio". A third experimental theme "Unicorn" (Holo terminal, `unicorn.css`) is an Easter egg (horn button next to the title, or typing "unicorn"); it is never stored. Responsive at 1280px and 375px.
 - **Storage:** localStorage keys `guitarTuner.customPresets`, `.preset`, `.a4`, `.volume`, `.theme`. No audio or sensitive data is stored.
 
 ## Folder map
 
 - `index.html` – markup and early theme application
-- `style.css` – both themes, responsive
+- `style.css` – Stage and Studio themes, responsive
+- `unicorn.css` – the Unicorn Easter-egg theme (scoped to `[data-theme="unicorn"]`)
 - `script.js` – UI wiring, microphone, pitch filtering, needle, theme, tone mode, preset UI and dropdown, page visibility
 - `pitch-math.js` – note, frequency and cents maths
 - `presets.js` – built-in and custom presets, validation, persistence

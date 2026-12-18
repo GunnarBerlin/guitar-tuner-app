@@ -194,4 +194,13 @@ Moved verbatim from the previous `CLAUDE.md` (Core Features, Audio and Technical
 - **Storage:** every localStorage access tolerates missing or blocked
   storage and falls back to defaults.
 - **Theme:** dark "Stage" (default) and light "Studio", applied before
-  first paint to avoid a flash.
+  first paint to avoid a flash. Only these two are persisted
+  (`guitarTuner.theme`). A third theme "Unicorn" (`unicorn.css`, `[data-theme="unicorn"]`)
+  is a non-persistent Easter egg: horn button in the header or typing "unicorn"
+  (`applyTheme` and section 6b in `script.js`); picking Stage or Studio, or pressing the
+  horn again, returns to the previous theme. After a reload the saved Stage/Studio theme applies.
+- **LED indicators and dial glow (Stage, Studio):** smoked-glass lenses in a bezel
+  lamp window (dark in Stage, light ivory and brass in Studio), tokens `--lens-*`,
+  `--lamp-*`; the dial face glows in the state colour (`--glow-flat/-intune/-sharp`,
+  driven by `.tuner[data-state]`, idle neutral). Presentation only; the lamp strip keeps its
+  v1.0.2 height (bezel compensated in padding).
