@@ -1,11 +1,12 @@
 // Guitar tuner.
-// Microphone -> AnalyserNode -> Pitchy -> pitch-math -> median filter -> display.
+// Microphone -> AnalyserNode -> Pitchy -> tracker (acceptance, median, hold) -> display.
 // Audio is analysed locally; it is never played back, recorded or transmitted.
 //
 // Sections: 1 configuration, 2 DOM references, 3 tuning display (needle, LEDs, status;
 // receives finished readings only and never influences detection), 4 detection and
 // filtering, 5 microphone control, 6 theme, 7a reference tone mode, 8 tuning presets, 7 wiring.
-import { frequencyToNote, centsBetween, median, rms, midiToFrequency } from "./pitch-math.js";
+import { frequencyToNote, centsBetween, rms, midiToFrequency } from "./pitch-math.js";
+import { createTracker, tuneState, farState } from "./tracker.js";
 import { createToneGenerator } from "./tone.js";
 import {
   BUILT_IN_PRESETS, MIDI_MIN, MIDI_MAX, MAX_CUSTOM, pickTargetIndex, noteLabel, spellNoteName, validatePreset, newPresetId, loadSettings,
@@ -14,16 +15,10 @@ import {
 import { PitchDetector } from "./vendor/pitchy.js";
 
 // ---- 1. configuration (validated with a real guitar; do not change casually) ----
+// Acceptance, median, confirmation and hold settings live in tracker.js (TRACKER_DEFAULTS).
 const CONFIG = {
   windowSize: 4096,        // samples analysed per measurement (step 3 recommendation)
   clarityThreshold: 0.90,  // Pitchy's internal MPM threshold K
-  acceptThreshold: 0.93,   // minimum returned clarity for a reading to be shown
-  minHz: 60,               // accepted frequency range
-  maxHz: 500,
-  gateDb: -70,             // RMS gate: quieter signals are not analysed (dBFS)
-  medianLength: 5,         // readings in the median filter
-  resetCents: 80,          // a jump larger than this starts a new median history (string switch)
-  holdMs: 400,             // clear the display after this long without an accepted reading
   frameMs: 30,             // minimum time between measurements
 };
 
@@ -33,7 +28,8 @@ const DIAL = { cx: 200, cy: 230, rangeCents: 50 };
 // most of the dial: +/-10 uses 46% of the sweep, +/-20 uses 72%, the outer 28% is shared by
 // 20..50 cents. Ticks, zones, labels and needle all go through centsToDeg().
 const SCALE = [[0, 0], [10, 27.6], [20, 43.2], [50, 60]];
-const IN_TUNE_CENTS = 5;       // |cents| <= 5 is "in tune"
+const IN_TUNE_CENTS = 5;       // |cents| <= 5 is "in tune" (the green band) ...
+const IN_TUNE_EXIT_CENTS = 6;  // ... and once in tune, it stays in tune up to 6 cents (hysteresis)
 const LED_LIMIT_CENTS = 15;    // dial markings only (red band edge); LEDs have no outer limit
 // Needle motion: critically damped (no overshoot). The smoothing time shrinks as the needle
 // is further from its target, so big moves are quick and small moves stay calm.
@@ -197,12 +193,19 @@ function setNeedleTarget(deg) {
 }
 reduceMotion.addEventListener("change", () => { if (reduceMotion.matches) setNeedleTarget(needle.target); });
 
-const CHIP_TEXT = { flat: "◀ FLAT", intune: "✓ IN TUNE", sharp: "SHARP ▶", idle: "LISTENING…", off: "MIC OFF" };
-function setTunerState(state) {
+const CHIP_TEXT = { flat: "◀ FLAT", intune: "✓ IN TUNE", sharp: "SHARP ▶", idle: "LISTENING…", off: "MIC OFF", held: "HOLD",
+  "flat-far": "◀◀ FLAT", "sharp-far": "SHARP ▶▶" };
+let chipKey = null;         // the chip text shown now (key of CHIP_TEXT)
+// state: flat | intune | sharp | idle | off; far: "" | "low" | "high"; held: last reading kept, no live signal
+function setTunerState(state, far = "", held = false) {
   el.tuner.dataset.state = state;
-  if (el.chip.dataset.state !== state) {      // only announce real changes
-    el.chip.dataset.state = state;
-    el.chip.textContent = CHIP_TEXT[state];
+  el.tuner.dataset.far = far;
+  el.tuner.dataset.held = held ? "true" : "false";
+  const key = held ? "held" : far ? state + "-far" : state;
+  if (chipKey !== key) {                      // only announce real changes (the chip is a live region)
+    chipKey = key;
+    el.chip.dataset.state = held ? "held" : state;
+    el.chip.textContent = CHIP_TEXT[key];
   }
 }
 // LEDs with a hold effect. The status chip and the needle are not delayed, only the LEDs.
@@ -214,13 +217,7 @@ let ledDesiredSince = 0;    // when the request last changed
 let ledTimer = 0;
 let ledOutside = false;     // the current reading is outside the in-tune range: green must not linger
 
-function ledStateFor(c) {   // c = displayed cents, or null for no signal
-  if (c === null) return null;
-  if (c < -IN_TUNE_CENTS) return "low";
-  if (c >= -IN_TUNE_CENTS && c <= IN_TUNE_CENTS) return "ok";
-  if (c > IN_TUNE_CENTS) return "high";
-  return null;
-}
+const LED_FOR_STATE = { flat: "low", intune: "ok", sharp: "high" };   // the LEDs follow the tuning state
 function paintLeds() {
   for (const k in ledEls) {
     const on = k === ledLit;
@@ -245,9 +242,9 @@ function updateLeds() {
     paintLeds();
   }
 }
-function setLeds(c) {
-  const wanted = ledStateFor(c);
-  ledOutside = c !== null && Math.abs(c) > IN_TUNE_CENTS;
+function setLeds(state) {   // "flat" | "intune" | "sharp" | null (no live signal)
+  const wanted = state ? LED_FOR_STATE[state] : null;
+  ledOutside = state !== null && state !== "intune";
   if (wanted !== ledDesired) { ledDesired = wanted; ledDesiredSince = performance.now(); }
   updateLeds();
 }
@@ -257,7 +254,9 @@ function resetLeds() {      // Stop: no afterglow
   paintLeds();
 }
 
-function showReading(n, f, clarity) {
+let tuning = null;          // last tuning state ("flat" | "intune" | "sharp"), for the hysteresis
+let far = "";               // "low" | "high" while far (> 100 cents) from the target, else ""
+function showReading(n, f, clarity, held = false) {   // held: re-shown after a preset/A4/lock change
   const c = Math.round(n.cents * 10) / 10;                       // the value that is displayed
   el.note.textContent = spellNoteName(n.name).replace("#", "♯");
   el.octave.textContent = n.octave;
@@ -265,10 +264,17 @@ function showReading(n, f, clarity) {
   el.freq.textContent = f.toFixed(2);
   el.target.textContent = stringLabel(n.targetIdx) + " · " + n.targetFreq.toFixed(2) + " Hz";
   el.clarity.textContent = clarity === null ? DASH : clarity.toFixed(3);
-  setTunerState(c < -IN_TUNE_CENTS ? "flat" : c > IN_TUNE_CENTS ? "sharp" : "intune");
-  setLeds(c);
+  tuning = tuneState(c, tuning, IN_TUNE_CENTS, IN_TUNE_EXIT_CENTS);
+  far = farState(c, far);
+  setTunerState(tuning, held ? "" : far, held);
+  if (held) resetLeds(); else setLeds(tuning);
   markTarget(n.targetIdx);
   setNeedleTarget(centsToDeg(n.cents));
+}
+function showHeld() {   // signal lost: the last reading stays, marked as held; the LEDs go out at once
+  if (!tuning) return;
+  setTunerState(tuning, "", true);
+  resetLeds();
 }
 function showIdle() {   // neutral state: no valid signal
   el.note.textContent = DASH;
@@ -278,6 +284,7 @@ function showIdle() {   // neutral state: no valid signal
   el.target.textContent = DASH;
   markTarget(null);
   el.clarity.textContent = DASH;
+  tuning = null; far = "";
   setTunerState(audio ? "idle" : "off");
   setLeds(null);
   setNeedleTarget(0);
@@ -298,25 +305,23 @@ function setStatus(text, isError = false) {
   el.status.classList.toggle("error", isError);
 }
 
-// ---- 4. detection and filtering (behaviour unchanged) ---------------------------
+// ---- 4. detection and filtering -----------------------------------------------------
 let mode = "tuner";        // "tuner" | "tone": the microphone only runs in "tuner"
 let audio = null;          // { ctx, stream, source, analyser, buffer, detector }
 let starting = false;
 let startToken = 0;        // identifies the live start() request; stop() invalidates pending ones
 let rafId = 0;
 let lastFrame = -Infinity;
-let lastValidAt = -Infinity;
-let history = [];          // recent accepted frequencies
-let lastClarity = null;
+const tracker = createTracker();   // acceptance, median, note changes and hold (tracker.js)
+let reading = null;        // last live reading { f, clarity }, re-rendered when the preset, A4 or lock changes
 
 function a4() {
   return Number(document.querySelector('input[name="a4"]:checked').value);
 }
 
 function clearReading() {
-  history = [];
+  reading = null;
   autoIdx = null;
-  lastClarity = null;
   showIdle();
 }
 
@@ -325,8 +330,11 @@ function clearReading() {
 let autoIdx = null;        // held automatic target (reset when the series ends or a new string is plucked)
 let lockedIdx = null;      // manual target lock; survives silence, new plucks and microphone restarts
 
-function renderReading() {
-  const f = median(history);
+function rerender() {   // preset, A4 or lock changed: show the reading again, keeping a held state
+  renderReading(tracker.held);
+}
+function renderReading(held = false) {
+  const { f } = reading;
   const n = frequencyToNote(f, a4());           // detected chromatic note (display only)
   if (!n) { clearReading(); return; }
   if (lockedIdx === null && autoIdx === null) {
@@ -337,16 +345,7 @@ function renderReading() {
   if (idx === null) { clearReading(); return; }
   const targetFreq = stringFreq(idx);
   // Deviation from the intended string's target, never clamped (only the needle is).
-  showReading({ ...n, cents: centsBetween(f, targetFreq), targetFreq, targetIdx: idx }, f, lastClarity);
-}
-
-function addReading(f, clarity) {
-  // A big jump means a new note or string: do not blend it with the old readings.
-  if (history.length && Math.abs(centsBetween(f, median(history))) > CONFIG.resetCents) { history = []; autoIdx = null; }
-  history.push(f);
-  if (history.length > CONFIG.medianLength) history.shift();
-  lastClarity = clarity;
-  renderReading();
+  showReading({ ...n, cents: centsBetween(f, targetFreq), targetFreq, targetIdx: idx }, f, reading.clarity, held);
 }
 
 function frame(now) {
@@ -360,26 +359,22 @@ function frame(now) {
   const db = level > 0 ? 20 * Math.log10(level) : -Infinity;
   showLevel(db);
 
-  let reason = null;
   let f = 0, c = 0;
-  if (db < CONFIG.gateDb) {
-    reason = "signal too quiet";
-  } else {
-    [f, c] = detector.findPitch(buffer, ctx.sampleRate);
-    if (!(f > 0)) reason = "no pitch found";
-    else if (f < CONFIG.minHz || f > CONFIG.maxHz) reason = `outside ${CONFIG.minHz}–${CONFIG.maxHz} Hz`;
-    else if (c < CONFIG.acceptThreshold) reason = "clarity below threshold";
-  }
+  if (db >= tracker.config.gateDb) [f, c] = detector.findPitch(buffer, ctx.sampleRate);
+  const r = tracker.push(now, db, f, c);
 
   el.raw.textContent = f > 0
-    ? `${f.toFixed(2)} Hz, clarity ${c.toFixed(3)} (${reason ? "rejected: " + reason : "accepted"})`
-    : `${DASH} (${reason})`;
+    ? `${f.toFixed(2)} Hz, clarity ${c.toFixed(3)} (${r.reason ? "rejected: " + r.reason : "accepted"})`
+    : `${DASH} (${r.reason})`;
 
-  if (reason === null) {
-    lastValidAt = now;
-    addReading(f, c);
-  } else if (now - lastValidAt > CONFIG.holdMs) {
-    clearReading();   // stale reading: signal lost
+  if (r.kind === "live") {
+    if (r.newSeries) { autoIdx = null; tuning = null; far = ""; }   // a new note or string: choose its target afresh
+    reading = { f: r.f, clarity: r.clarity };
+    renderReading();
+  } else if (r.kind === "held") {
+    showHeld();
+  } else if (r.kind === "idle") {
+    clearReading();   // signal lost for good
   }
 }
 
@@ -452,7 +447,7 @@ async function start() {
     audio = { ctx, stream, source, analyser, detector, buffer: new Float32Array(CONFIG.windowSize) };
     el.audio.textContent = `${ctx.sampleRate} Hz sample rate, ${CONFIG.windowSize}-sample window (${(1000 * CONFIG.windowSize / ctx.sampleRate).toFixed(1)} ms)`;
     el.mic.textContent = describeMicSettings(track);
-    lastValidAt = -Infinity;
+    tracker.reset();
     lastFrame = -Infinity;
     clearReading();
     setMicButton("on");
@@ -484,6 +479,7 @@ function stop(message = "Stopped.") {
     analyser.disconnect();
     ctx.close().catch(() => {});
   }
+  tracker.reset();
   clearReading();
   resetLeds();            // stopping the microphone switches the LEDs off at once
   showLevel(-Infinity);
@@ -654,7 +650,7 @@ function markTarget(idx) {
 function toggleLock(i) {
   lockedIdx = lockedIdx === i ? null : i;
   autoIdx = null;
-  if (history.length) renderReading(); else markTarget(hitIdx);
+  if (reading) rerender(); else markTarget(hitIdx);
 }
 function renderTargets() {
   pEl.targets.textContent = "";
@@ -787,7 +783,7 @@ function applyPreset() {
   if (activeString >= 0) { tone.setFrequency(stringFreq(activeString)); paintStrings(); }
   renderTargets();
   renderSelect();
-  if (history.length) renderReading();
+  if (reading) rerender();
 }
 function selectPreset(id) {
   lockedIdx = null;                       // a lock belongs to one tuning
@@ -888,7 +884,7 @@ renderSelect();
 renderTargets();
 renderCustomList();
 drawNeedle();
-el.levelGate.style.left = ((CONFIG.gateDb - LEVEL_MIN_DB) / -LEVEL_MIN_DB * 100).toFixed(1) + "%";
+el.levelGate.style.left = ((tracker.config.gateDb - LEVEL_MIN_DB) / -LEVEL_MIN_DB * 100).toFixed(1) + "%";
 showIdle();
 showLevel(-Infinity);
 applyTheme(document.documentElement.dataset.theme, false);
@@ -897,7 +893,7 @@ initUnicorn();
 el.micToggle.addEventListener("click", () => { if (audio) stop(); else start(); });
 document.querySelectorAll('input[name="a4"]').forEach((r) => r.addEventListener("change", () => {
   saveA4(a4());
-  if (history.length) renderReading();
+  if (reading) rerender();
   updateStringLabels();
   if (activeString >= 0) { tone.setFrequency(stringFreq(activeString)); paintStrings(); }
 }));

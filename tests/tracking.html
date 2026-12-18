@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Running - tracker test</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 1rem; }
+    table { border-collapse: collapse; font-size: 0.85rem; }
+    th, td { border: 1px solid #bbb; padding: 2px 8px; text-align: left; }
+    .pass { color: #0a6b0a; }
+    .fail { color: #b00020; font-weight: bold; }
+    #summary { font-size: 1.2rem; font-weight: bold; margin: 0.5rem 0; }
+    .note { color: #444; font-size: 0.85rem; max-width: 90ch; }
+  </style>
+</head>
+<body>
+  <h1>Tracker test</h1>
+  <p class="note">Deterministic tests for <code>../tracker.js</code>: the rules on hand-made frame sequences, then
+    synthetic guitar-like signals (seeded noise only) through the vendored Pitchy and the tracker, frame by frame
+    as in the app (4096-sample window every 33 ms at 48 kHz). The legacy configuration is the behaviour of
+    version 1.0.2 and is shown for comparison. No microphone, no audio output, nothing is stored.</p>
+  <div id="summary">Running...</div>
+  <table>
+    <thead><tr><th>#</th><th>Result</th><th>Test</th><th>Expected</th><th>Actual</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <h2>Synthetic signals: new vs legacy</h2>
+  <table>
+    <thead><tr><th>Scenario</th><th>Config</th><th>Live frames</th><th>Held frames</th><th>Gross errors (&gt; 50 ct)</th><th>Max |error| ct</th><th>Readings in silence/noise</th></tr></thead>
+    <tbody id="sig"></tbody>
+  </table>
+
+  <script type="module">
+    import { createTracker, TRACKER_LEGACY, tuneState, farState } from "../tracker.js";
+    import { PitchDetector } from "../vendor/pitchy.js";
+
+    // ---- tiny harness ----------------------------------------------------
+    const results = [];
+    const show = (v) => (typeof v === "number" ? String(+v.toPrecision(10)) : v === undefined ? "undefined" : JSON.stringify(v));
+    function record(name, pass, expected, actual) { results.push({ name, pass, expected: show(expected), actual: show(actual) }); }
+    function equal(name, actual, expected) { record(name, Object.is(actual, expected) || actual === expected, expected, actual); }
+    function truthy(name, actual) { record(name, !!actual, true, actual); }
+    const cents = (f, r) => 1200 * Math.log2(f / r);
+    const T = 1000 / 30;     // frame spacing in ms
+
+    // Feeds a list of frames [db, f, c] (one per T ms) and returns the results.
+    function feed(tr, frames, t0 = 0) { return frames.map((fr, i) => tr.push(t0 + i * T, fr[0], fr[1], fr[2])); }
+    const loud = (f, c = 0.97) => [-25, f, c];
+    const quiet = [-80, 0, 0];
+
+    // ---- 1. rules on hand-made frames -------------------------------------
+    {   // a fresh attack starts at once; without an attack two consistent frames are needed
+      const tr = createTracker();
+      const r = feed(tr, [quiet, quiet, loud(110)]);
+      equal("attack: first loud frame is live", r[2].kind, "live");
+      const tr2 = createTracker();
+      const r2 = feed(tr2, [[-30, 0, 0], [-30, 0, 0], [-29, 110, 0.97], [-29, 110.1, 0.97]]);
+      equal("no attack: first estimate waits", r2[2].kind, "idle");
+      equal("no attack: second consistent estimate is live", r2[3].kind, "live");
+    }
+    const ring = (f, n) => Array(n).fill(loud(f));      // a ringing note; 9 frames = 300 ms, past the attack window
+    {   // a single octave error inside a note is not shown
+      const tr = createTracker();
+      const r = feed(tr, [quiet, ...ring(110, 9), [-26, 220, 0.97], loud(110)]);
+      equal("octave outlier: rejected", r[10].kind, "none");
+      equal("octave outlier: reason", r[10].reason, "harmonic of the current note");
+      truthy("octave outlier: reading stays at 110 Hz", Math.abs(cents(r[11].f, 110)) < 1);
+    }
+    {   // within the attack window a harmonic candidate still needs confirmation
+      const tr = createTracker();
+      const r = feed(tr, [quiet, ...ring(110, 3), [-25, 220, 0.97], loud(110)]);
+      equal("octave outlier at the attack: not shown", r[4].kind, "none");
+      truthy("octave outlier at the attack: reading stays at 110 Hz", Math.abs(cents(r[5].f, 110)) < 1);
+    }
+    {   // a sub-harmonic (f/3) that persists during the decay is never shown
+      const tr = createTracker();
+      const frames = [quiet, ...ring(196, 9)];
+      for (let i = 0; i < 20; i++) frames.push([-36 - i * 0.1, 65.5, 0.95]);
+      const r = feed(tr, frames);
+      truthy("persistent sub-harmonic without attack: never live", r.slice(10).every((x) => x.kind !== "live"));
+      truthy("persistent sub-harmonic: shown as held", r.slice(10).some((x) => x.kind === "held"));
+    }
+    {   // a real octave change comes with an attack and is accepted after confirmation
+      const tr = createTracker();
+      const r = feed(tr, [quiet, loud(82.4), loud(82.4), [-40, 82.4, 0.95], [-20, 164.8, 0.97], [-20, 164.8, 0.97]]);
+      equal("real octave change: first frame waits", r[4].kind, "none");
+      equal("real octave change: confirmed on the second frame", r[5].kind, "live");
+      equal("real octave change: new series", r[5].newSeries, true);
+    }
+    {   // a different string (not harmonic) needs two consistent frames, also without an attack
+      const tr = createTracker();
+      const r = feed(tr, [quiet, loud(82.4), loud(82.4), loud(110), loud(110)]);
+      equal("string change: first frame waits", r[3].reason, "awaiting confirmation");
+      equal("string change: second frame is live", r[4].kind, "live");
+      truthy("string change: reading moves to 110 Hz", Math.abs(cents(r[4].f, 110)) < 1);
+    }
+    {   // a rejected frame between two candidates breaks the confirmation
+      const tr = createTracker();
+      const r = feed(tr, [quiet, ...ring(110, 9), loud(147), [-25, 0, 0], loud(147)]);
+      equal("interrupted confirmation: no switch", r[12].kind === "live" && Math.abs(cents(r[12].f, 147)) < 5, false);
+      const r2 = feed(tr, [loud(147)], 13 * T);
+      equal("interrupted confirmation: switches on the next consecutive frame", r2[0].kind, "live");
+    }
+    {   // two inconsistent jump candidates do not switch
+      const tr = createTracker();
+      const r = feed(tr, [quiet, loud(82.4), loud(82.4), loud(110), loud(130)]);
+      truthy("inconsistent candidates: no switch", r[4].kind !== "live");
+    }
+    {   // weaker estimates continue a note, but cannot start or move one
+      const tr = createTracker();
+      const r = feed(tr, [quiet, loud(110), loud(110), [-30, 110.5, 0.91], [-30, 130, 0.91]]);
+      equal("weak continuation: accepted", r[3].kind, "live");
+      equal("weak jump: rejected", r[4].reason, "clarity below threshold");
+      const tr2 = createTracker();
+      equal("weak start: rejected", feed(tr2, [quiet, [-20, 110, 0.91]])[1].reason, "clarity below threshold");
+      const tr3 = createTracker();
+      equal("below acceptKeep: rejected", feed(tr3, [quiet, loud(110), loud(110), [-30, 110.5, 0.89]])[3].reason, "clarity below threshold");
+    }
+    {   // signal loss: held after 300 ms, idle after 2000 ms, never live in between
+      const tr = createTracker();
+      const r = feed(tr, [quiet, loud(110), loud(110), ...Array(70).fill(quiet)]);
+      const firstHeld = r.findIndex((x) => x.kind === "held"), firstIdle = r.findIndex((x, i) => i > 2 && x.kind === "idle");
+      truthy("loss: held after about 300 ms", firstHeld > 2 && (firstHeld - 2) * T > 300 && (firstHeld - 2) * T <= 300 + T + 1);
+      truthy("loss: idle after about 2000 ms", (firstIdle - 2) * T > 2000 && (firstIdle - 2) * T <= 2000 + T + 1);
+      truthy("loss: no live frame in between", r.slice(3, firstIdle).every((x) => x.kind !== "live"));
+      equal("loss: held flag", (() => { const t = createTracker(); feed(t, [quiet, loud(110), ...Array(12).fill(quiet)]); return t.held; })(), true);
+    }
+    {   // a new attack during the hold takes over at once (same note) or after confirmation (new note)
+      const tr = createTracker();
+      const r = feed(tr, [quiet, loud(110), loud(110), ...Array(15).fill(quiet), loud(110.2)]);
+      equal("re-attack during hold: live at once", r[r.length - 1].kind, "live");
+      equal("re-attack during hold: held flag cleared", tr.held, false);
+    }
+    {   // legacy configuration = version 1.0.2 rules
+      const tr = createTracker(TRACKER_LEGACY);
+      const r = feed(tr, [loud(110), loud(110), [-26, 220, 0.97], ...Array(13).fill(quiet)]);
+      equal("legacy: an octave jump is shown at once", r[2].kind, "live");
+      truthy("legacy: shown value is the jump", Math.abs(cents(r[2].f, 220)) < 1);
+      equal("legacy: no held state", r.some((x) => x.kind === "held"), false);
+      const idleAt = r.findIndex((x) => x.kind === "idle");
+      truthy("legacy: cleared after about 400 ms", (idleAt - 2) * T > 400 && (idleAt - 2) * T <= 400 + T + 1);
+      equal("legacy: weak continuation rejected", feed(createTracker(TRACKER_LEGACY), [loud(110), [-30, 110.3, 0.91]])[1].reason, "clarity below threshold");
+    }
+    {   // gate and range
+      const tr = createTracker();
+      equal("gate", feed(tr, [[-75, 110, 0.99]])[0].reason, "signal too quiet");
+      equal("range low", feed(tr, [[-20, 55, 0.99]])[0].reason, "outside 60–500 Hz");
+      equal("range high", feed(tr, [[-20, 520, 0.99]])[0].reason, "outside 60–500 Hz");
+      equal("no pitch", feed(tr, [[-20, 0, 0]])[0].reason, "no pitch found");
+    }
+    // ---- 2. in-tune hysteresis and far state ----------------------------------
+    const tuneSeq = (xs) => { let p = null; return xs.map((c) => (p = tuneState(c, p))); };
+    equal("tune: enter at 5.0", tuneState(5.0, "sharp"), "intune");
+    equal("tune: not entered at 5.1", tuneState(5.1, "sharp"), "sharp");
+    equal("tune: stays at 6.0", tuneState(6.0, "intune"), "intune");
+    equal("tune: leaves at 6.1", tuneState(6.1, "intune"), "sharp");
+    equal("tune: leaves at -6.1", tuneState(-6.1, "intune"), "flat");
+    equal("tune: edge noise does not flicker", tuneSeq([4.9, 5.4, 4.8, 5.6, 5.2, 4.7]).join(","), "intune,intune,intune,intune,intune,intune");
+    equal("far: 100 is not far", farState(100, ""), "");
+    equal("far: 100.1 is far high", farState(100.1, ""), "high");
+    equal("far: stays down to 90.1", farState(90.1, "high"), "high");
+    equal("far: leaves at 90", farState(90, "high"), "");
+    equal("far: -150 is far low", farState(-150, ""), "low");
+    equal("far: sign change leaves", farState(95, "low"), "");
+
+    // ---- 3. synthetic signals through Pitchy and the tracker ------------------
+    const SR = 48000, N = 4096;
+    function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+    function gauss(r) { return Math.sqrt(-2 * Math.log(Math.max(1e-12, r()))) * Math.cos(2 * Math.PI * r()); }
+    const mf = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const HARM = { 40: [1, 0.9, 0.7, 0.55, 0.4, 0.3, 0.2, 0.15], 45: [1, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12], 50: [1, 0.7, 0.45, 0.3, 0.18, 0.1],
+      55: [1, 0.55, 0.3, 0.15, 0.08], 59: [1, 0.45, 0.2, 0.1, 0.05], 64: [1, 0.4, 0.15, 0.06] };
+    function pluck(buf, atMs, f0, { amp = 0.25, decay = 2, harm = [1, 0.6, 0.4, 0.3, 0.2], dur = 4, glide = 6 } = {}) {
+      const n0 = Math.floor(atMs * SR / 1000), ph = harm.map(() => 0);
+      const norm = harm.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < dur * SR && n0 + i < buf.length; i++) {
+        const t = i / SR, f = f0 * Math.pow(2, glide * Math.exp(-t / 0.06) / 1200);
+        let s = 0;
+        harm.forEach((a, k) => { const n = k + 1; ph[k] += 2 * Math.PI * f * n * Math.sqrt(1 + 0.00008 * n * n) / SR; s += a * Math.exp(-t * 0.6 * k) * Math.sin(ph[k]); });
+        buf[n0 + i] += amp * Math.min(1, i / 240) * Math.exp(-t / decay) * s / norm;
+      }
+    }
+    function noise(buf, db, seed) { const r = rng(seed), a = Math.pow(10, db / 20); let lp = 0; for (let i = 0; i < buf.length; i++) { lp += 0.35 * (gauss(r) - lp); buf[i] += a * lp * 2.08; } }
+    function hum(buf, db) { const a = Math.pow(10, db / 20); for (let i = 0; i < buf.length; i++) { const t = i / SR; buf[i] += a * (Math.sin(628.3 * t) + 0.6 * Math.sin(1256.6 * t) + 0.3 * Math.sin(1885 * t)); } }
+    const det = PitchDetector.forFloat32Array(N);
+    det.clarityThreshold = 0.90;
+    function runSignal(sig, cfg, truth, silentFromMs) {
+      const tr = createTracker(cfg), win = new Float32Array(N);
+      let live = 0, held = 0, gross = 0, maxErr = 0, falseR = 0;
+      for (let t = 0; t < sig.length * 1000 / SR; t += T) {
+        const end = Math.floor(t * SR / 1000);
+        let sum = 0;
+        for (let i = 0; i < N; i++) { const k = end - N + i; win[i] = k >= 0 ? sig[k] : 0; sum += win[i] * win[i]; }
+        const db = sum > 0 ? 10 * Math.log10(sum / N) : -Infinity;
+        const [f, c] = db >= -70 ? det.findPitch(win, SR) : [0, 0];
+        const r = tr.push(t, db, f, c);
+        if (r.kind === "live") {
+          if (t >= silentFromMs) falseR++;
+          else if (truth) { live++; const e = Math.abs(cents(r.f, truth)); maxErr = Math.max(maxErr, e); if (e > 50) gross++; }
+        }
+        if (tr.held) held++;
+      }
+      return { live, held, gross, maxErr: Math.round(maxErr * 10) / 10, falseR };
+    }
+    const sigRows = [];
+    function scenario(name, build, truth, silentFromMs, checks) {
+      const sig = new Float32Array(Math.ceil(5 * SR)); build(sig);
+      const n = runSignal(sig, {}, truth, silentFromMs), l = runSignal(sig, TRACKER_LEGACY, truth, silentFromMs);
+      sigRows.push([name, "new", n], [name, "legacy", l]);
+      checks(n, l);
+    }
+    scenario("G3 decaying among ringing strings", (s) => {
+      noise(s, -62, 5); pluck(s, 300, mf(55) * Math.pow(2, 6 / 1200), { harm: [1, 0.55, 0.3, 0.15, 0.08], decay: 1.4 });
+      [[40, 3.84], [45, 3.36], [50, 2.88], [59, 1.92], [64, 1.6]].forEach(([m, d]) => pluck(s, 330, mf(m), { amp: 0.02, decay: d, harm: HARM[m], glide: 0, dur: 4.4 }));
+    }, mf(55) * Math.pow(2, 6 / 1200), 1e9, (n, l) => {
+      equal("sympathetic G3: no gross errors shown (new)", n.gross, 0);
+      truthy("sympathetic G3: not worse than legacy", n.maxErr <= l.maxErr + 1);
+    });
+    scenario("A2 played softly (about -34 dBFS)", (s) => { noise(s, -62, 6); pluck(s, 300, mf(45) * Math.pow(2, 3 / 1200), { amp: 0.02, decay: 2.1, harm: [1, 0.8, 0.6, 0.45, 0.3] }); }, mf(45) * Math.pow(2, 3 / 1200), 1e9, (n, l) => {
+      truthy("soft A2: shown longer than legacy (live + held)", n.live + n.held > l.live);
+      equal("soft A2: no gross errors", n.gross, 0);
+      truthy("soft A2: error within 20 ct", n.maxErr <= 20);
+    });
+    scenario("E2 then silence", (s) => { noise(s, -62, 7); pluck(s, 300, mf(40), { dur: 2, decay: 2.4 }); }, mf(40), 2800, (n) => {
+      equal("E2 then silence: no live reading after the signal ended", n.falseR, 0);
+      truthy("E2 then silence: held instead", n.held > 0);
+    });
+    scenario("noise only", (s) => noise(s, -50, 8), null, 0, (n, l) => { equal("noise: no reading (new)", n.falseR, 0); equal("noise: no reading (legacy)", l.falseR, 0); });
+    scenario("100 Hz hum", (s) => { noise(s, -62, 9); hum(s, -55); }, null, 0, (n) => equal("hum: no reading", n.falseR, 0));
+
+    // ---- report ---------------------------------------------------------------
+    const failed = results.filter((r) => !r.pass).length;
+    const passed = results.length - failed;
+    const tbody = document.getElementById("rows");
+    results.forEach((r, i) => {
+      const tr = document.createElement("tr");
+      for (const v of [i + 1, r.pass ? "PASS" : "FAIL", r.name, r.expected, r.actual]) { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); }
+      tr.children[1].className = r.pass ? "pass" : "fail";
+      tbody.appendChild(tr);
+    });
+    const sbody = document.getElementById("sig");
+    sigRows.forEach(([name, cfg, x]) => {
+      const tr = document.createElement("tr");
+      for (const v of [name, cfg, x.live, x.held, x.gross, x.maxErr, x.falseR]) { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); }
+      sbody.appendChild(tr);
+    });
+    const summary = document.getElementById("summary");
+    summary.textContent = `${failed === 0 ? "ALL PASSED" : "FAILED"}: ${passed} passed, ${failed} failed, ${results.length} total`;
+    summary.className = failed === 0 ? "pass" : "fail";
+    document.title = `${failed === 0 ? "PASS" : "FAIL"} (${passed}/${results.length}) - tracker test`;
+  </script>
+</body>
+</html>
