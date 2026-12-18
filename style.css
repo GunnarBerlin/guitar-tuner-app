@@ -136,19 +136,19 @@
   --lamp-green: #34d27f;
   --lamp-label: #4a3d26;
   --lamp-label-lit: #14100a;
-  --lens-off: #1d1913;
-  --lens-off-tint: 20%;
-  --lens-seat: #8a7545;
+  --lens-off: #40372a;
+  --lens-off-tint: 30%;
+  --lens-seat: #a08a52;
   --lens-seat-hi: rgba(255, 252, 240, 0.7);
-  --lens-shade: rgba(0, 0, 0, 0.75);
-  --lens-gloss: rgba(255, 246, 222, 0.34);
+  --lens-shade: rgba(40, 28, 8, 0.5);
+  --lens-gloss: rgba(255, 246, 222, 0.42);
   --lamp-recess: rgba(125, 98, 45, 0.45);
   --lamp-recess-line: rgba(125, 98, 45, 0.35);
   --lamp-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.08) 38%, transparent 56%);
 
-  --glow-flat: rgba(214, 140, 40, 0.24);
-  --glow-intune: rgba(46, 150, 90, 0.2);
-  --glow-sharp: rgba(200, 70, 50, 0.2);
+  --glow-flat: rgba(222, 138, 24, 0.5);
+  --glow-intune: rgba(40, 160, 94, 0.44);
+  --glow-sharp: rgba(210, 66, 46, 0.44);
 
   --btn-bg: linear-gradient(180deg, #3a3228 0%, #231e17 100%);
   --btn-text: #fbf4e2;
@@ -326,6 +326,14 @@ button, input { font: inherit; }
   background: radial-gradient(75% 95% at 50% 90%, var(--glow, transparent) 0%, transparent 100%);
   transition: opacity 0.25s;
 }
+/* Studio only: the dial outline and an inner edge glow follow the state as well */
+[data-theme="studio"] .tuner[data-state="flat"] .gauge-face,
+[data-theme="studio"] .tuner[data-state="intune"] .gauge-face,
+[data-theme="studio"] .tuner[data-state="sharp"] .gauge-face {
+  box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.5), inset 0 0 0 2px color-mix(in srgb, var(--glow) 100%, transparent),
+              inset 0 0 22px 2px var(--glow);
+}
+[data-theme="studio"] .gauge-face { transition: box-shadow 0.25s; }
 .tuner[data-state="flat"] { --glow: var(--glow-flat); }
 .tuner[data-state="intune"] { --glow: var(--glow-intune); }
 .tuner[data-state="sharp"] { --glow: var(--glow-sharp); }
