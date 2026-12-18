@@ -135,13 +135,14 @@ Moved verbatim from the previous `CLAUDE.md` (Core Features, Audio and Technical
   1/2, 1/3 or 1/4 of the note (octave and sub-harmonic errors of decaying or mixed signals) is
   only accepted within 250 ms after a fresh attack (level rise of 4 dB), so real octave and
   string changes still pass. Median of 5 estimates, of 9 while the newest is weak. After 300 ms
-  without an accepted estimate the last reading is shown as held (dimmed, chip "HOLD", LEDs off,
-  dial glow neutral); after 2 s the display clears. `TRACKER_LEGACY` reproduces version 1.0.2
+  without an accepted estimate the last reading is shown as held (a fresh attack ends the hold at
+  once; a different note that is an octave or other harmonic still needs two frames) (dimmed, chip "HOLD", LEDs off,
+  dial glow neutral); after 4 s the display clears. `TRACKER_LEGACY` reproduces version 1.0.2
   exactly and is only used for comparison tests. RMS gate -70 dBFS and range 60-500 Hz unchanged.
 - **In-tune decision:** the window stays ±5 cents (green band, LEDs, chip and note colour use the
   same decision), with hysteresis: once in tune it stays in tune up to ±6 cents.
 - **Far from the target:** more than 100 cents from the target string (for example after
-  changing the tuning) the lit Flat or Sharp LED pulses at about 1.5 Hz and the chip reads
+  changing the tuning) the lit Flat or Sharp LED pulses at 3 Hz (period 334 ms; never more than three flashes per second, so WCAG 2.3.1 holds at any zoom level; 3.5 Hz was rejected because the area criterion fails under browser zoom) and the chip reads
   "◀◀ FLAT" / "SHARP ▶▶"; it ends at 90 cents or less. Based on the real deviation, not the
   clamped needle. No pulsing with reduced motion (the chip text remains).
 - **Vendored libraries:** local pinned copies in `vendor/`, no CDN. Each file

@@ -34,7 +34,7 @@ export const TRACKER_DEFAULTS = {
   medianShort: 5,       // estimates in the median while they are clear ...
   medianLong: 9,        // ... and while the newest one is weak (clarity below acceptNew)
   heldAfterMs: 300,     // no accepted estimate for this long: the reading is shown as held ...
-  idleAfterMs: 2000,    // ... and cleared after this long
+  idleAfterMs: 4000,    // ... and cleared after this long
   legacy: false,        // true: exactly the behaviour of version 1.0.2 (for comparison tests)
 };
 // Version 1.0.2: one clarity threshold, any jump over 80 cents restarts the series at once,
@@ -71,6 +71,7 @@ export function createTracker(options = {}) {
     else pend = { list: [f], t: now };
     return pend.list.length >= cfg.confirmFrames;
   }
+  const isHarmonic = (ratio) => HARMONICS.some((h) => Math.abs(1200 * Math.log2(ratio / h)) <= cfg.harmonicCents);
   function noReading(now, reason, keepPending = false) {
     if (!keepPending) pend = null;              // a rejected frame breaks a run of candidates
     if (!hist.length) return { kind: cfg.legacy ? "none" : "idle", reason };
@@ -104,13 +105,15 @@ export function createTracker(options = {}) {
       return confirm(now, f) ? startSeries(now, pend.list, c) : noReading(now, "awaiting confirmation", true);
     }
     const d = centsBetween(f, current());
+    const harmonic = isHarmonic(f / current());
+    // held (the old note has faded): a fresh attack with a clear estimate of a different, non-harmonic
+    // note takes over at once; octave and other harmonic jumps still need confirmation (see below)
+    if (held && !harmonic && Math.abs(d) > cfg.keepCents && c >= cfg.acceptNew && now - lastOnsetAt <= cfg.onsetMs) return startSeries(now, [f], c);
     if (Math.abs(d) <= cfg.keepCents && c >= cfg.acceptKeep) { pend = null; accept(now, f, c); return live(c, false); }
     if (c < cfg.acceptNew) return noReading(now, "clarity below threshold");
     if (Math.abs(d) <= cfg.resetCents) { pend = null; accept(now, f, c); return live(c, false); }
     // A different note. Octave and other harmonic jumps without a new attack are detection
     // errors of a decaying or mixed signal; real changes come with an attack and are confirmed.
-    const ratio = f / current();
-    const harmonic = HARMONICS.some((h) => Math.abs(1200 * Math.log2(ratio / h)) <= cfg.harmonicCents);
     if (harmonic && now - lastOnsetAt > cfg.onsetMs) { pend = null; return noReading(now, "harmonic of the current note"); }
     return confirm(now, f) ? startSeries(now, pend.list, c) : noReading(now, "awaiting confirmation", true);
   }

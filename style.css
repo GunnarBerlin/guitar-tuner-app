@@ -732,7 +732,7 @@ select:focus-visible, .preset-form input:focus-visible, .mgr-btn:focus-visible, 
 
 /* ---------- far off pitch: the lit Flat / Sharp LED pulses (set by script.js: data-far on .tuner) ----------
    data-far="low" or "high" means more than 100 cents from the target string. The lit lens (core and halo)
-   breathes between full and about 45% intensity, about 1.5 Hz, eased (never an on/off flash). Unicorn has its
+   breathes between full and about 45% intensity, 3 Hz (period 334 ms: never more than three flashes per second, WCAG 2.3.1), eased (never an on/off flash). Unicorn has its
    own lamps (see unicorn.css). Reduced motion: no animation, the LED just stays lit (rule at the end of this block). */
 @keyframes led-far-core { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @keyframes led-far-halo {
@@ -747,9 +747,9 @@ select:focus-visible, .preset-form input:focus-visible, .mgr-btn:focus-visible, 
   }
 }
 .tuner[data-far="low"] #led-low.on,
-.tuner[data-far="high"] #led-high.on { animation: led-far-halo 0.67s ease-in-out infinite; }
+.tuner[data-far="high"] #led-high.on { animation: led-far-halo 0.334s ease-in-out infinite; }
 .tuner[data-far="low"] #led-low.on::before,
-.tuner[data-far="high"] #led-high.on::before { animation: led-far-core 0.67s ease-in-out infinite; }
+.tuner[data-far="high"] #led-high.on::before { animation: led-far-core 0.334s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   .tuner[data-far] .led.on, .tuner[data-far] .led.on::before, .tuner[data-far] .led.on::after,
   .tuner[data-far] .led-wrap.lit { animation: none !important; }

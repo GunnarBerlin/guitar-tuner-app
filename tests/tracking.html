@@ -116,12 +116,12 @@
       const tr3 = createTracker();
       equal("below acceptKeep: rejected", feed(tr3, [quiet, loud(110), loud(110), [-30, 110.5, 0.89]])[3].reason, "clarity below threshold");
     }
-    {   // signal loss: held after 300 ms, idle after 2000 ms, never live in between
+    {   // signal loss: held after 300 ms, idle after 4000 ms, never live in between
       const tr = createTracker();
-      const r = feed(tr, [quiet, loud(110), loud(110), ...Array(70).fill(quiet)]);
+      const r = feed(tr, [quiet, loud(110), loud(110), ...Array(130).fill(quiet)]);
       const firstHeld = r.findIndex((x) => x.kind === "held"), firstIdle = r.findIndex((x, i) => i > 2 && x.kind === "idle");
       truthy("loss: held after about 300 ms", firstHeld > 2 && (firstHeld - 2) * T > 300 && (firstHeld - 2) * T <= 300 + T + 1);
-      truthy("loss: idle after about 2000 ms", (firstIdle - 2) * T > 2000 && (firstIdle - 2) * T <= 2000 + T + 1);
+      truthy("loss: idle after about 4000 ms", (firstIdle - 2) * T > 4000 && (firstIdle - 2) * T <= 4000 + T + 1);
       truthy("loss: no live frame in between", r.slice(3, firstIdle).every((x) => x.kind !== "live"));
       equal("loss: held flag", (() => { const t = createTracker(); feed(t, [quiet, loud(110), ...Array(12).fill(quiet)]); return t.held; })(), true);
     }
@@ -130,6 +130,21 @@
       const r = feed(tr, [quiet, loud(110), loud(110), ...Array(15).fill(quiet), loud(110.2)]);
       equal("re-attack during hold: live at once", r[r.length - 1].kind, "live");
       equal("re-attack during hold: held flag cleared", tr.held, false);
+    }
+    {   // late in the 4 s hold a new attack still takes over at once
+      const tr = createTracker();
+      const r = feed(tr, [quiet, loud(110), loud(110), ...Array(105).fill(quiet), loud(146.8), loud(146.8)]);
+      truthy("still held after 3.5 s", r.slice(3, 108).every((x) => x.kind !== "idle") && r.slice(3, 108).some((x) => x.kind === "held"));
+      equal("new string late in the hold: live on the attack frame", r[108].kind, "live");
+      truthy("new string late in the hold: reads the new note", Math.abs(cents(r[108].f, 146.8)) < 1);
+      const tr2 = createTracker();
+      const r2 = feed(tr2, [quiet, loud(110), loud(110), ...Array(20).fill(quiet), loud(220), loud(220)]);
+      equal("octave up after the hold: first frame waits", r2[23].kind, "none");
+      equal("octave up after the hold: live on the second frame", r2[24].kind, "live");
+      const tr3 = createTracker();
+      const r3 = feed(tr3, [quiet, loud(110), loud(110), ...Array(11).fill([-50, 0, 0]), [-45, 220, 0.99], [-45, 110, 0.97], [-45, 110, 0.97]]);
+      truthy("single octave outlier after the hold: never shown", r3.every((x) => !(x.kind === "live" && Math.abs(cents(x.f, 220)) < 5)));
+      equal("single octave outlier after the hold: the note returns", r3[r3.length - 1].kind, "live");
     }
     {   // legacy configuration = version 1.0.2 rules
       const tr = createTracker(TRACKER_LEGACY);
