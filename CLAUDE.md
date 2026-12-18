@@ -16,12 +16,13 @@ Precise, responsive, browser-based acoustic guitar tuner for real-world use by g
 - `index.html` – markup and early theme application
 - `style.css` – Stage and Studio themes, responsive
 - `unicorn.css` – the Unicorn Easter-egg theme (scoped to `[data-theme="unicorn"]`)
-- `script.js` – UI wiring, microphone, pitch filtering, needle, theme, tone mode, preset UI and dropdown, page visibility
+- `script.js` – UI wiring, microphone, needle, LEDs, theme, tone mode, preset UI and dropdown, page visibility
 - `pitch-math.js` – note, frequency and cents maths
+- `tracker.js` – reading tracker: acceptance, note changes, median, hold (pure, no DOM)
 - `presets.js` – built-in and custom presets, validation, persistence
 - `tone.js` – reference tone generator
 - `vendor/` – Pitchy and fft.js (pinned, do not edit)
-- `tests/` – browser test pages (accuracy, presets, selftest, vendor check)
+- `tests/` – browser test pages (accuracy, presets, selftest, tracking, vendor check)
 
 ## How the Director likes to work
 

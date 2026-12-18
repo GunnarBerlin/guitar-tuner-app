@@ -21,6 +21,7 @@ None of these has been run as part of onboarding. They become verified results o
   - `tests/presets.html` when presets or their storage change
   - `tests/selftest.html` as the general self-test
   - `tests/vendor-check.html` when anything in `vendor/` is touched
+  - `tests/tracking.html` when `tracker.js` (acceptance, median, hold) changes
 - Read-only Git check: `git --no-optional-locks status --porcelain`
 - There is no build, lint or package install step.
 
@@ -127,6 +128,22 @@ Moved verbatim from the previous `CLAUDE.md` (Core Features, Audio and Technical
 
 - **Pitch detection:** Pitchy 4.1.0 (McLeod pitch method) with fft.js 4.0.4,
   both MIT. Accuracy was validated with synthetic signals (`tests/accuracy.html`).
+- **Reading tracker (`tracker.js`, pure, tested by `tests/tracking.html`):** turns Pitchy's
+  per-frame estimates into the displayed reading. A new note needs clarity 0.93; the note being
+  tracked continues with clarity 0.90 if within 40 cents (decaying strings stay visible longer).
+  A jump of more than 80 cents needs two consecutive consistent estimates; a jump to 2x, 3x, 4x,
+  1/2, 1/3 or 1/4 of the note (octave and sub-harmonic errors of decaying or mixed signals) is
+  only accepted within 250 ms after a fresh attack (level rise of 4 dB), so real octave and
+  string changes still pass. Median of 5 estimates, of 9 while the newest is weak. After 300 ms
+  without an accepted estimate the last reading is shown as held (dimmed, chip "HOLD", LEDs off,
+  dial glow neutral); after 2 s the display clears. `TRACKER_LEGACY` reproduces version 1.0.2
+  exactly and is only used for comparison tests. RMS gate -70 dBFS and range 60-500 Hz unchanged.
+- **In-tune decision:** the window stays ±5 cents (green band, LEDs, chip and note colour use the
+  same decision), with hysteresis: once in tune it stays in tune up to ±6 cents.
+- **Far from the target:** more than 100 cents from the target string (for example after
+  changing the tuning) the lit Flat or Sharp LED pulses at about 1.5 Hz and the chip reads
+  "◀◀ FLAT" / "SHARP ▶▶"; it ends at 90 cents or less. Based on the real deviation, not the
+  clamped needle. No pulsing with reduced motion (the chip text remains).
 - **Vendored libraries:** local pinned copies in `vendor/`, no CDN. Each file
   differs from the original by one import/export line. Do not edit by hand;
   for upgrades follow `vendor/README.md`.
