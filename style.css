@@ -216,6 +216,20 @@ button, input { font: inherit; }
 }
 .seg input:checked + span { background: var(--pill-on-bg); border-color: var(--pill-on-bg); color: var(--pill-on-text); }
 .seg input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Header: the two theme pills always stay side by side (never wrap into a column). The brand shrinks and
+   wraps first; if even that cannot fit (very large text on a very narrow screen) the whole switch drops to
+   its own row, still horizontal. */
+.topbar { flex-wrap: wrap; }
+.topbar .brand-wrap { flex: 1 1 4.5rem; min-width: 0; }
+.topbar .brand { min-width: 0; overflow-wrap: anywhere; }
+.theme-switch { flex: 0 0 auto; flex-wrap: nowrap; max-width: 100%; margin-left: auto; }
+@media (max-width: 400px) {
+  .topbar { gap: 0.4rem; }
+  .topbar .brand { letter-spacing: 0.12em; }
+  .topbar .theme-switch { gap: 0.2rem; }
+  .topbar .theme-switch span { min-width: 44px; padding: 0 0.5rem; font-size: 0.8rem; }
+  [data-theme="unicorn"] .topbar .theme-switch span { min-width: 44px; padding: 0 0.45rem; }
+}
 
 /* ---------- instrument housing ---------- */
 .tuner {
