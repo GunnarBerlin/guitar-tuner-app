@@ -2,6 +2,8 @@
 
 ## State
 
+- Patch after 2.0.0 (local, not merged, not published): branch `fix/mobile-dial-alignment` (worktree `mobile-dial-align`, from `dc51986`). On phones (up to 600 px wide) the dial drawing moves down by 4 of its 238 units (5.5 in the compact tuner layout) so the gap above the top scale label and below the pivot are equal, and the needle's decorative counterweight below the pivot is shortened to 70%. Scale size, labels, main needle, pivot, calibration, frame and tuner height are unchanged; desktop unchanged; CSS only.
+
 - **Release candidate 2.0.0 (local, not merged, not published):** branch `feature/mega-fix` (worktree `mega-fix`), based on published `bffd68a` (fast-forward possible). Published `main` and v1.0.2 are unchanged until the Director approves merge and push. Release notes below.
 - Director feedback (user-reported, not independently verified): the Director tested the Design v2 and 2.0.0 previews on a real smartphone (visual and layout, screenshots of Stage and Unicorn) and approved the scope. The phone previews ran over plain HTTP on the local network, where browsers block the microphone, so this did not cover microphone detection on the phone.
 
