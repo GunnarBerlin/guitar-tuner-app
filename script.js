@@ -23,7 +23,7 @@ const CONFIG = {
 };
 
 // Display-only settings.
-const DIAL = { cx: 200, cy: 230, rangeCents: 50 };
+const DIAL = { cx: 200, rangeCents: 50 };   // the pivot height depends on the geometry (GEOMETRY below)
 // Piecewise-linear scale, [cents, degrees from centre]. The region around +/-20 cents gets
 // most of the dial: +/-10 uses 46% of the sweep, +/-20 uses 72%, the outer 28% is shared by
 // 20..50 cents. Ticks, zones, labels and needle all go through centsToDeg().
@@ -67,6 +67,18 @@ function centsToDeg(cents) {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const R = { band: 186, tickOut: 178, label: 203, needle: 170 };   // labels sit outside the arc
+// Drawing geometry. Wide screens: the classic +/-60 degree meter with the pivot at the bottom. Phones
+// (up to 600 px wide): a more compact meter that sweeps +/-80 degrees around a pivot placed higher, with
+// radii at 86%, so the scale reaches down towards the middle of the frame instead of leaving an empty area
+// below the arc; its width stays about the same. Only the drawing changes: centsToDeg() and the needle
+// animation keep working in the same base degrees, and every mark and the needle are converted with the
+// same factor (sweep), so the needle points at the right mark at every deviation.
+const GEOMETRY = {
+  wide: { cy: 230, sweep: 1, k: 1, tail: 24 },
+  phone: { cy: 220, sweep: 4 / 3, k: 0.86, tail: 15 },
+};
+const phoneDial = window.matchMedia("(max-width: 600px)");
+let G = phoneDial.matches ? GEOMETRY.phone : GEOMETRY.wide;
 
 function svgEl(name, attrs, parent) {
   const node = document.createElementNS(SVG_NS, name);
@@ -74,17 +86,18 @@ function svgEl(name, attrs, parent) {
   if (parent) parent.appendChild(node);
   return node;
 }
-// Point at radius r and angle deg (0 = straight up, positive = clockwise).
+// Point at radius r and angle deg (0 = straight up, positive = clockwise), both in base units: the
+// current geometry scales the radius by G.k and the angle by G.sweep.
 function pol(r, deg) {
-  const a = (deg * Math.PI) / 180;
-  return [DIAL.cx + r * Math.sin(a), DIAL.cy - r * Math.cos(a)];
+  const a = (deg * G.sweep * Math.PI) / 180;
+  return [DIAL.cx + r * G.k * Math.sin(a), G.cy - r * G.k * Math.cos(a)];
 }
 const fx = (n) => n.toFixed(2);
 
 let needleGroup = null;
 function buildDial() {
   const svg = el.gauge;
-  const { cx, cy } = DIAL;
+  const cx = DIAL.cx, cy = G.cy;
 
   const defs = svgEl("defs", {}, svg);
   const grad = svgEl("radialGradient", { id: "hubGrad", cx: "35%", cy: "30%", r: "80%" }, defs);
@@ -95,7 +108,8 @@ function buildDial() {
   const arc = (c1, c2, cls) => {
     const [x1, y1] = pol(R.band, centsToDeg(c1));
     const [x2, y2] = pol(R.band, centsToDeg(c2));
-    svgEl("path", { class: "band " + cls, d: `M ${fx(x1)} ${fx(y1)} A ${R.band} ${R.band} 0 0 1 ${fx(x2)} ${fx(y2)}` }, bands);
+    const rb = fx(R.band * G.k);
+    svgEl("path", { class: "band " + cls, d: `M ${fx(x1)} ${fx(y1)} A ${rb} ${rb} 0 0 1 ${fx(x2)} ${fx(y2)}` }, bands);
   };
   arc(-DIAL.rangeCents, DIAL.rangeCents, "band-track");
   arc(-LED_LIMIT_CENTS, -IN_TUNE_CENTS, "band-red");
@@ -133,8 +147,9 @@ function buildDial() {
   // Needle: thin tapered blade with a short counter-tail, drawn pointing straight up.
   // A faint offset copy acts as its shadow (no SVG filter needed).
   needleGroup = svgEl("g", { class: "needle-shape" }, svg);
-  const blade = (parent, cls) => svgEl("polygon", { class: cls, points: `${cx - 2.2},${cy} ${cx + 2.2},${cy} ${cx + 0.5},${cy - R.needle} ${cx - 0.5},${cy - R.needle}` }, parent);
-  const tail = (parent, cls) => svgEl("polygon", { class: cls, points: `${cx - 1.9},${cy} ${cx + 1.9},${cy} ${cx + 2.8},${cy + 24} ${cx - 2.8},${cy + 24}` }, parent);
+  const len = R.needle * G.k, tl = G.tail;
+  const blade = (parent, cls) => svgEl("polygon", { class: cls, points: `${cx - 2.2},${cy} ${cx + 2.2},${cy} ${cx + 0.5},${cy - len} ${cx - 0.5},${cy - len}` }, parent);
+  const tail = (parent, cls) => svgEl("polygon", { class: cls, points: `${cx - 1.9},${cy} ${cx + 1.9},${cy} ${cx + 2.8},${cy + tl} ${cx - 2.8},${cy + tl}` }, parent);
   const shadow = svgEl("g", { class: "needle-shadow", transform: "translate(2.5 3.5)" }, needleGroup);
   blade(shadow, ""); tail(shadow, "");
   blade(needleGroup, "needle-blade"); tail(needleGroup, "needle-tail");
@@ -162,8 +177,8 @@ function smoothDamp(current, target, dt) {
   if ((target - current > 0) === (out > target)) { out = target; needle.velocity = 0; }   // never overshoot
   return out;
 }
-function drawNeedle() {
-  needleGroup.setAttribute("transform", `rotate(${needle.angle.toFixed(2)} ${DIAL.cx} ${DIAL.cy})`);
+function drawNeedle() {   // needle.angle is in base degrees; the drawing geometry scales it like the marks
+  needleGroup.setAttribute("transform", `rotate(${(needle.angle * G.sweep).toFixed(2)} ${DIAL.cx} ${G.cy})`);
 }
 function stepNeedle(now) {
   const dt = Math.min(0.05, Math.max(0.001, (now - needle.last) / 1000));
@@ -522,8 +537,8 @@ function decorateDial() {    // rainbow halo and flat/sharp signs on the dial; h
   const stops = ["red", "orange", "yellow", "green", "cyan", "blue", "violet", "pink"];
   const grad = svgEl("linearGradient", { id: "uniRainbow", gradientUnits: "userSpaceOnUse", x1: "90", y1: "0", x2: "310", y2: "0" }, svgEl("defs", {}, svg));
   stops.forEach((c, i) => svgEl("stop", { offset: String(i / (stops.length - 1)), class: "uni-stop-" + c }, grad));
-  const [x1, y1] = pol(142, -58), [x2, y2] = pol(142, 58);
-  const halo = svgEl("path", { class: "uni-halo", d: `M ${fx(x1)} ${fx(y1)} A 142 142 0 0 1 ${fx(x2)} ${fx(y2)}` });
+  const [x1, y1] = pol(142, -58), [x2, y2] = pol(142, 58), rh = fx(142 * G.k);
+  const halo = svgEl("path", { class: "uni-halo", d: `M ${fx(x1)} ${fx(y1)} A ${rh} ${rh} 0 0 1 ${fx(x2)} ${fx(y2)}` });
   svg.insertBefore(halo, svg.childNodes[1] || null);       // behind the dial, after the hub gradient defs
   const [lx, ly] = pol(112, -34), [sx, sy] = pol(112, 34);
   svgEl("text", { class: "uni-sign uni-sign-flat", x: fx(lx), y: fx(ly) }, svg).textContent = "♭";
@@ -876,6 +891,14 @@ function submitForm(e) {
 
 // ---- 7. wiring ------------------------------------------------------------------
 buildDial();
+// Crossing the phone width (rotation, window resize) redraws the dial in the other geometry.
+phoneDial.addEventListener("change", () => {
+  G = phoneDial.matches ? GEOMETRY.phone : GEOMETRY.wide;
+  el.gauge.replaceChildren();
+  buildDial();
+  if ($("unicorn-horn")) { try { decorateDial(); } catch (e) { /* decoration is optional */ } }
+  drawNeedle();
+});
 // Restore saved A4 and volume (the microphone and tone are never restarted automatically).
 document.querySelector(`input[name="a4"][value="${settings.a4}"]`).checked = true;
 toneEl.volume.value = String(settings.volume);

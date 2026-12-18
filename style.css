@@ -730,21 +730,6 @@ select:focus-visible, .preset-form input:focus-visible, .mgr-btn:focus-visible, 
 @media (max-width: 359px) and (max-height: 899px) {
   .app[data-mode="tuner"] { --dial-reserve: 28.45rem; }
 }
-/* Phones: optical vertical centring of the dial inside its frame. The scale reaches the top edge of the
-   frame, while below the pivot only the short counterweight of the needle sits. The whole drawing moves
-   down (scale, labels, needle and pivot together; same size, so the calibration is unchanged): by 4 of its
-   238 units where the face keeps its small top padding, by 5.5 units in the compact tuner layout without it.
-   The counterweight is shortened to 70% of its length so its tip stays inside the frame. The strip pushed
-   past the bottom edge is clipped by the face; only the faint offset shadow of the counterweight can reach
-   into it (at most 2.5 units, near the centre position). */
-@media (max-width: 600px) {
-  #gauge { translate: 0 1.68%; }
-  .needle-tail,
-  .needle-shadow polygon:last-child { transform-box: fill-box; transform-origin: 50% 0; scale: 1 0.7; }
-}
-@media (max-width: 600px) and (max-height: 899px) {
-  .app[data-mode="tuner"] #gauge { translate: 0 2.31%; }
-}
 
 /* ---------- far off pitch: the lit Flat / Sharp LED pulses (set by script.js: data-far on .tuner) ----------
    data-far="low" or "high" means more than 100 cents from the target string. The lit lens (core and halo)
