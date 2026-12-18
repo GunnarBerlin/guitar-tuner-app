@@ -437,6 +437,34 @@ html[data-theme="unicorn"] body {
   [data-theme="unicorn"] .app[data-mode="tuner"] .chip { padding: 0.25rem 1.2rem; }
   [data-theme="unicorn"] .app[data-mode="tuner"] .led-label { font-size: 0.66rem; }
 }
+/* far off pitch (data-far on .tuner, set by script.js): the lit Flat / Sharp lamp pulses, about 1.5 Hz, eased:
+   the solid fill and its glow breathe between full and about 45% (the outline shape and sign stay). */
+@keyframes u-far-fill { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes u-far-glow {
+  0%, 100% { filter: drop-shadow(0 0 9px var(--lamp)); }
+  50% { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--lamp) 45%, transparent)); }
+}
+[data-theme="unicorn"] .tuner[data-far="low"] .led-wrap:nth-child(1).lit,
+[data-theme="unicorn"] .tuner[data-far="high"] .led-wrap:nth-child(3).lit { animation: u-far-glow 0.67s ease-in-out infinite; }
+[data-theme="unicorn"] .tuner[data-far="low"] #led-low.on,
+[data-theme="unicorn"] .tuner[data-far="high"] #led-high.on { animation: none; }
+[data-theme="unicorn"] .tuner[data-far="low"] #led-low.on::after,
+[data-theme="unicorn"] .tuner[data-far="high"] #led-high.on::after { animation: u-far-fill 0.67s ease-in-out infinite; }
+
+/* held reading (data-held="true" on .tuner, chip data-state="held"): neutral bezel, dashed outline chip */
+[data-theme="unicorn"] .tuner[data-held="true"] .display,
+[data-theme="unicorn"] .tuner[data-state="held"] .display { background: var(--bezel-bg); }
+[data-theme="unicorn"] .tuner[data-held="true"] .needle-blade,
+[data-theme="unicorn"] .tuner[data-state="held"] .needle-blade { stroke: none; }
+[data-theme="unicorn"] .tuner[data-held="true"] .note-row::after,
+[data-theme="unicorn"] .tuner[data-state="held"] .note-row::after { content: none; }
+[data-theme="unicorn"] .tuner[data-held="true"] .note,
+[data-theme="unicorn"] .tuner[data-state="held"] .note { color: var(--text); }
+[data-theme="unicorn"] .chip[data-state="held"] {
+  outline: 2px dashed currentColor; outline-offset: -2px; border-radius: 999px; clip-path: none; background: transparent;   /* outline: no height change */
+}
+[data-theme="unicorn"] .chip[data-state="held"]::before { content: none; }
+
 /* ============ motion ============ */
 @media (prefers-reduced-motion: reduce) {
   [data-theme="unicorn"] *, [data-theme="unicorn"] *::before, [data-theme="unicorn"] *::after {
