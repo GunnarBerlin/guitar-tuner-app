@@ -30,9 +30,9 @@ Precise, responsive, browser-based acoustic guitar tuner for real-world use by g
 - One feature at a time, testing proportional to risk, practical user testing for visual and UX changes.
 - Pitch detection accuracy comes first. No unrelated features or optimizations.
 
-## Status (version 1.0.2)
+## Status (version 2.0.0 release candidate; 1.0.2 is published)
 
-All core features and the theme switch are implemented. Version 1.0.2 fixes the mentor's three bug reports; version 1.0.1 added the earlier reference-tone and dropdown work. Which version is published is recorded in `NOTES.md`. Open: verify on a real iOS Safari device.
+Version 2.0.0 (release candidate on `feature/mega-fix`, not yet published) adds Design v2, the Unicorn Easter-egg theme and the reading tracker (stable needle, HOLD, in-tune hysteresis, far-off-target pulse); release notes in `NOTES.md`. Version 1.0.2 fixed the mentor's three bug reports; 1.0.1 added the reference-tone and dropdown work. Which version is published is recorded in `NOTES.md`. Open: real-guitar verification and iOS Safari.
 
 ## Known issues
 

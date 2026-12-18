@@ -7,7 +7,9 @@ no build step, no backend. All audio is processed locally in your browser.
 
 ## Features
 
-- Real-time microphone pitch detection with needle display, note, frequency and cents deviation
+- Real-time microphone pitch detection with needle display, note, frequency and cents deviation;
+  a steadier reading that filters out isolated wrong estimates, holds the last value for a few seconds
+  (marked "HOLD") and pulses the Flat or Sharp lamp when the string is more than 100 cents off
 - Reference tone mode: reference tones for all six strings (exact fundamental plus upper harmonics, audible on small phone speakers) with volume control.
   The reference tone stops automatically when the page becomes hidden (e.g. when switching apps or tabs) and never resumes automatically.
   Tapping the active "Reference tone" button again stops a playing tone
@@ -46,4 +48,4 @@ local copies, licences and sources are documented in [vendor/README.md](vendor/R
 ## Development
 
 The project overview is in [CLAUDE.md](CLAUDE.md); working rules in [RULES.md](RULES.md) and technical decisions in [AGENTS.md](AGENTS.md).
-Version 1.0.2 (see [NOTES.md](NOTES.md)) fixes the three reported bugs: consistent Bb spelling, per-string custom tuning ranges and the phone layout.
+Version 2.0.0 (release candidate, see the release notes in [NOTES.md](NOTES.md)) adds the new design, the Unicorn theme and the more stable reading. The published version is recorded there too.

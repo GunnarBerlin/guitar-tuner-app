@@ -2,22 +2,49 @@
 
 ## State
 
-- Quality improvements (local, not merged, not published): branch `feature/mega-fix` (worktree `mega-fix`, based on the accepted Design v2 commit `9464391`). New reading tracker (`tracker.js`): confirmed note changes, octave and sub-harmonic protection, weaker estimates continue a tracked note, a dimmed "HOLD" state instead of a quick blank (held up to 4 s, a new attack takes over at once), in-tune hysteresis (±5 enter, ±6 leave), LED pulsing at 3 Hz when more than 100 cents from the target (3.5 Hz was requested, but WCAG 2.3.1 compliance could not be shown under browser zoom); larger mobile dial, Target row wraps at large text sizes, Studio IN TUNE contrast ≥ 4.5:1. Evidence: synthetic end-to-end scenarios driving the real app (62 scenarios, baseline `9464391` vs new; the legacy configuration reproduces the baseline frame by frame). Not yet verified with a real guitar or on real devices. Known limits: a previous string still ringing loudly can mask a new string (Pitchy returns a common sub-harmonic below 60 Hz; unchanged from 1.0.2); a change to a different string is shown one frame (33 ms) later than before (confirmation).
+- **Release candidate 2.0.0 (local, not merged, not published):** branch `feature/mega-fix` (worktree `mega-fix`), based on published `bffd68a` (fast-forward possible). Published `main` and v1.0.2 are unchanged until the Director approves merge and push. Release notes below.
+- Director feedback (user-reported, not independently verified): the Director tested the Design v2 and 2.0.0 previews on a real smartphone (visual and layout, screenshots of Stage and Unicorn) and approved the scope. The phone previews ran over plain HTTP on the local network, where browsers block the microphone, so this did not cover microphone detection on the phone.
 
-- Design v2 (local, not merged, not published): the branch `feature/design-v2` (worktree `design-v2`, based on `bffd68a`) integrates the Director-approved design combination: smoked-glass LED indicators with a light Studio lamp enclosure, a state-dependent dial glow in Stage and Studio, and the non-persistent Unicorn Easter-egg theme. Presentation and theme management only; no change to detection, audio, tuning, presets or storage. Published `main` and v1.0.2 are unchanged; no version bump. Open: real-device checks (iOS Safari), real microphone, keyboard and screen-reader checks by hand.
+## Release notes 2.0.0 (release candidate)
+
+New
+- Design v2: smoked-glass Flat / In tune / Sharp lamps (light ivory and brass enclosure in Studio), the dial face glows in the tuning state's colour, larger dial on short phones.
+- Unicorn: a hidden third theme (horn button next to the title, or type "unicorn"); never saved, Stage and Studio return to normal.
+- More stable reading (`tracker.js`): isolated wrong estimates are filtered out, so the needle jumps far less; octave and sub-harmonic jumps of decaying or mixed strings are only accepted after a fresh attack and two consistent frames; decaying strings stay readable longer.
+- HOLD: when the signal ends, the last reading stays for up to 4 s, dimmed and marked "HOLD", with the lamps off; a new attack takes over at once.
+- In tune with hysteresis: the green window stays ±5 cents; once in tune, the reading stays in tune up to ±6 cents, so it no longer flickers at the edge.
+- Far off target (more than 100 cents, for example after changing the tuning): the Flat or Sharp lamp pulses at 3 Hz and the status reads "◀◀ FLAT" / "SHARP ▶▶" (no pulsing with reduced motion).
+- Accessibility: the Target line wraps at large text sizes, the Studio IN TUNE status has at least 4.5:1 contrast, held values keep at least 4.5:1.
+
+Unchanged
+- Pitch detection library (Pitchy 4.1.0, fft.js 4.0.4), RMS gate, frequency range, reference tone, presets and their storage format, all `guitarTuner.*` keys, A4 440/432 Hz.
+
+Verification (automated and synthetic only)
+- `tests/accuracy.html` unchanged result (4096 buffers meet all criteria, digest `d6db259a`), `tests/selftest.html` 574/574, `tests/presets.html` 75/75, `tests/vendor-check.html` pass, `tests/tracking.html` 67/67.
+- 62 synthetic end-to-end scenarios drive the real app (quiet and decaying notes, ringing neighbour strings, hard attacks, string and octave changes, alternate tunings, 432 Hz, custom tuning, noise, hum, signal loss). The 1.0.2 rules (`TRACKER_LEGACY`) reproduce the published behaviour frame by frame; compared with 1.0.2 there are no gross wrong readings (was 26 frames in the ringing-string scenarios), edge flicker 21 → 1 state changes, no blank gaps between attacks, the green lamp goes out 0.3 s after signal loss instead of about 1 s, unchanged accuracy for clean tones, unchanged first-attack latency, no false readings from noise, hum or clicks.
+- Layout: 84 cases (3 themes × 4 states × 7 sizes from 320x568 to 1280x800) with every required element visible and no horizontal overflow; header and enlarged text up to 160 % (48 cases) without stacking or overflow; LED pulse at 3 Hz in all themes, none with reduced motion.
+- Theme switching and Unicorn handover: 55 checks; an older cached `index.html` with the new script: 15 checks, no errors and no stray decorations.
+
+Known limitations and untested
+- Not verified with a real guitar and microphone; not tested on iOS Safari, Firefox or with a screen reader; landscape phones not checked.
+- A previous string still ringing loudly can mask a new string (Pitchy reports a common sub-harmonic below 60 Hz; as in 1.0.2).
+- A change to a different string while the previous one still sounds is shown one frame (33 ms) later (confirmation); very soft notes can scatter up to about 7.5 cents (P95) in their last, quietest part.
+- The reported real-guitar offset of about +5 to +10 cents needs recordings of real instruments; the ±5 cent window is unchanged.
 
 - Published: version **1.0.2** is live at https://gunnarberlin.github.io/guitar-tuner-app/ (commit `a1061a0` on `main`, pushed to `origin/main`; GitHub Pages build `built`, HTTPS enforced). The previous published version was 1.0.1 (commit `6e41910`).
 - 1.0.2 contents: (1) the detected note and the string buttons both use `Bb` for pitch class 10; (2) custom tunings use a per-string range (four semitones below to two above standard tuning, seven notes per string; existing stored presets stay loadable and untouched); (3) on phones up to 600 px wide and 899 px tall the tuner reading (note, cents, target, string buttons) fits on screen in tuner mode, in both themes; (4) the range text under the custom tuning form describes the new limits.
 - Verification of the publication: the live files match commit `a1061a0` byte for byte, and a headless Edge run against the live HTTPS site with a fake microphone (synthetic tone, not a guitar) showed `Bb3` in Standard and Open G Minor, seven notes per custom-tuning dropdown, the new range text and the reading inside a 390x664 viewport with no console errors.
 - Director acceptance (user-reported): the Director tested the live site manually on a real phone in both the Stage and Studio themes and accepted v1.0.2 as published. This is the Director's own observation; it was not independently verified.
 - Open: verify on a real iOS Safari device. It is not confirmed as tested and stays open until the Director explicitly confirms it.
-- Housekeeping: the temporary worktrees and branches of the 1.0.2 work package were removed after the merge (all were clean and fully contained in `main`). Only `main` and `feature/reference-tone` remain.
+- Housekeeping: the temporary worktrees and branches of the 1.0.2 work package were removed after the merge. Since then the local branches `feature/design-v2`, `feature/mega-fix`, `feature/mega-fix-css` and four `experiment/*` preview branches exist (local only, kept until the Director decides).
 
 ## Existing behaviour, not a bug: preset-switch deflection
 
 After switching tuning presets, a string tuned for the previous preset is compared with the new preset's nearest target, so large deflections are expected. Baseline `e575de9` and the integrated branch behave identically (identical synthetic tones in the real app, and an exhaustive target-selection comparison without differences). Examples (A4 = 440 Hz): B3 in Open G Minor reads +100 cents against Bb3; E4 in Open G Minor +200 cents against D4; E2 in Drop D or Open G Minor +200 cents against D2; A2 in Open E Major −200 cents against B2 (123.47 Hz). The A2 example is from the target-selection comparison, not from a run in the app. The target line always names the string the number refers to.
 
-## Backlog (follow-ups, not in 1.0.2; each needs the Director's decision first)
+## Backlog (follow-ups; each needs the Director's decision first)
+
+Items 1 to 5 were addressed in 2.0.0 (tracker, hysteresis, HOLD, Design v2, larger mobile dial); 1 to 3 still need confirmation with a real guitar.
 
 1. In-tune tolerance evaluation: the green window is a fixed ±5 cents on every string. A real guitar may read about +5 to +10 cents although it sounds right, and the needle and the indicators fluctuate into the red region even when the played note is very close to the target (both user-reported on real devices; clean synthetic tones read exactly and steadily). Evaluate the tolerance, for example per string or configurable, against recordings of real instruments.
 2. Needle smoothing, including attack and release behaviour: the reading uses a median of the last 5 measurements, so the pluck transient is included, and the needle and indicators visibly fluctuate into the red region near the target (user-reported). Evaluate smoothing, hysteresis and settling after a pluck.

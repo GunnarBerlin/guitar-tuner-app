@@ -758,19 +758,22 @@ select:focus-visible, .preset-form input:focus-visible, .mgr-btn:focus-visible, 
 
 /* ---------- held reading (set by script.js: data-held="true" on .tuner, data-state="held" on #chip) ----------
    The last valid measurement stays on screen but there is no live signal. Not only a colour change: the note,
-   octave, cents, frequency, target line and needle are dimmed, the chip is dashed and reads HOLD, and the dial
+   octave, cents and frequency values, the target value and the needle are dimmed (the small labels keep their
+   normal contrast), the chip is dashed and reads HOLD, and the dial
    glow and bezel ring are neutral (no tuning-state colour). The tuner's own data-state may still be the last state. */
 .tuner { --held-op: 0.55; }
 [data-theme="studio"] .tuner { --held-op: 0.7; }
-.note-row, .metrics, .target-row { transition: opacity 0.25s; }
+.note-row, #cents, #freq, .target-val { transition: opacity 0.25s; }
 .tuner[data-held="true"],
 .tuner[data-state="held"] { --state: transparent; --glow: transparent; }
 .tuner[data-held="true"] .note-row,
-.tuner[data-held="true"] .metrics,
-.tuner[data-held="true"] .target-row,
+.tuner[data-held="true"] #cents,
+.tuner[data-held="true"] #freq,
+.tuner[data-held="true"] .target-val,
 .tuner[data-state="held"] .note-row,
-.tuner[data-state="held"] .metrics,
-.tuner[data-state="held"] .target-row { opacity: var(--held-op); }
+.tuner[data-state="held"] #cents,
+.tuner[data-state="held"] #freq,
+.tuner[data-state="held"] .target-val { opacity: var(--held-op); }
 .tuner[data-held="true"] .note,
 .tuner[data-state="held"] .note { color: var(--text); }
 .tuner[data-held="true"] .needle-shape,

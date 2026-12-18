@@ -532,9 +532,11 @@ function decorateDial() {    // rainbow halo and flat/sharp signs on the dial; h
 // Every part is guarded on its own and wrapped, so nothing here can stop the core wiring below
 // (for example when a cached older index.html without the horn button loads this script).
 function initUnicorn() {
-  try { decorateDial(); } catch (e) { /* decoration is optional */ }
   const horn = $("unicorn-horn");
   if (horn) {
+    // Only with the current markup: an older cached index.html has no horn and no unicorn.css,
+    // which hides these decorations outside the Unicorn theme.
+    try { decorateDial(); } catch (e) { /* decoration is optional */ }
     horn.addEventListener("click", toggleUnicorn);
     horn.disabled = false;                                   // enabled only now, so an early tap cannot be lost
     horn.setAttribute("aria-pressed", document.documentElement.dataset.theme === "unicorn" ? "true" : "false");
